@@ -85,8 +85,8 @@ async function refreshJournalPrices(){
 }
 function renderJournal(){
   const open=J.trades.filter(t=>!t.exit),closed=J.trades.filter(t=>t.exit).sort((a,b)=>b.exitDate-a.exitDate);
-  let mv=0,cost=0;
-  $('#jOpen').innerHTML=open.length?open.map(t=>{const px=t.last;const pl=px?(px-t.entry)*t.qty:null;if(px){mv+=px*t.qty;cost+=t.entry*t.qty;}
+  const byCur={};   /* each currency on its own: riyals, pounds and dollars are never added together */
+  $('#jOpen').innerHTML=open.length?open.map(t=>{const px=t.last;const pl=px?(px-t.entry)*t.qty:null;if(px){const b=byCur[curOf(t)]=byCur[curOf(t)]||{mv:0,cost:0};b.mv+=px*t.qty;b.cost+=t.entry*t.qty;}
     const R=px?tradeR(t,px):null;
     return '<tr><td><b>'+esc(t.name||t.code)+'</b><br><span class="small muted num">'+esc(t.code)+'</span></td><td>'+NUM(fmtMoney.format(t.qty))+'</td><td>'+NUM(fp(t.entry))+'<br><span class="small muted">'+fmtDate.format(t.date)+'</span></td>'+
       '<td>'+(px?NUM(fp(px)):'<span class="small muted">'+(LOCAL?'اضغط تحديث الأسعار':'افتح الأصل في التحليل')+'</span>')+'</td>'+
@@ -100,14 +100,16 @@ function renderJournal(){
     :'<tr><td colspan="8" class="empty">لا توجد صفقات مغلقة بعد.</td></tr>';
   /* stats */
   const wins=closed.filter(t=>t.exit>t.entry),losses=closed.filter(t=>t.exit<=t.entry);
-  const gp=wins.reduce((s,t)=>s+(t.exit-t.entry)*t.qty,0),gl=-losses.reduce((s,t)=>s+(t.exit-t.entry)*t.qty,0);
+  const curs=Object.keys(byCur),money=(v,c)=>NUM(fmtMoney.format(v))+' '+esc(purCurLabel(c));
+  /* profit factor: money won over money lost, inside one currency */
+  const pfc=[...new Set(closed.map(curOf))].map(c=>{const g=l=>l.filter(t=>curOf(t)===c).reduce((s,t)=>s+(t.exit-t.entry)*t.qty,0),gp=g(wins),gl=-g(losses);return gl>0?[c,gp/gl]:null;}).filter(Boolean);
   const Rs=closed.map(t=>tradeR(t,t.exit)).filter(x=>x!=null);
   const k=(label,val,sub)=>'<div class="metric"><span class="k">'+label+'</span><span class="v">'+val+'</span>'+(sub?'<span class="s">'+sub+'</span>':'')+'</div>';
-  $('#jKpis').innerHTML=k('الصفقات المفتوحة',NUM(open.length),'')+k('قيمة المحفظة الحالية',NUM(fmtMoney.format(mv)),cost?'التكلفة '+NUM(fmtMoney.format(cost)):'')+
-    k('ربح غير محقق',cost?'<span style="color:'+(mv>=cost?'var(--up)':'var(--down)')+'">'+NUM(fmtMoney.format(mv-cost))+'</span>':'—',cost?chgSpan(mv/cost-1,1):'')+
+  $('#jKpis').innerHTML=k('الصفقات المفتوحة',NUM(open.length),'')+k('قيمة المحفظة الحالية',curs.length?curs.map(c=>money(byCur[c].mv,c)).join('<br>'):'—',curs.length?'التكلفة '+curs.map(c=>money(byCur[c].cost,c)).join(' · '):'')+
+    k('ربح غير محقق',curs.length?curs.map(c=>'<span style="color:'+(byCur[c].mv>=byCur[c].cost?'var(--up)':'var(--down)')+'">'+money(byCur[c].mv-byCur[c].cost,c)+'</span> '+chgSpan(byCur[c].mv/byCur[c].cost-1,1)).join('<br>'):'—','')+
     k('صافي الربح المحقق',closed.length?Object.entries(realisedByCur(closed)).map(([c,v])=>'<span style="color:'+(v>=0?'var(--up)':'var(--down)')+'">'+NUM(fmtMoney.format(v))+' '+esc(purCurLabel(c))+'</span>').join('<br>'):'—',closed.length+' صفقة مغلقة')+
     k('نسبة النجاح',closed.length?NUM(Math.round(wins.length/closed.length*100)+'%'):'—',closed.length?wins.length+' رابحة · '+losses.length+' خاسرة':'')+
-    k('متوسط المضاعف',Rs.length?NUM((Rs.reduce((a,b)=>a+b,0)/Rs.length).toFixed(2)+'R'):'—',gl>0?'معامل الربح '+NUM((gp/gl).toFixed(2)):'');
+    k('متوسط المضاعف',Rs.length?NUM((Rs.reduce((a,b)=>a+b,0)/Rs.length).toFixed(2)+'R'):'—',pfc.length?'معامل الربح '+pfc.map(([c,v])=>NUM(v.toFixed(2))+(pfc.length>1?' '+esc(purCurLabel(c)):'')).join(' · '):'');
   /* recurring patterns */
   const cnt={},lossCnt={};for(const t of closed)for(const tg0 of t.tags||[]){const tg=_t(tg0);cnt[tg]=(cnt[tg]||0)+1;if(t.exit<=t.entry)lossCnt[tg]=(lossCnt[tg]||0)+1;}  /* tags saved in either language count together */
   const items=[];

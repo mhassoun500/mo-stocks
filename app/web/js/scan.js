@@ -3,7 +3,7 @@
 /* the numbers a condition can test; every one is a column or shown in the row */
 const SCAN_FIELDS=[
   {k:'rsi',ar:'القوة النسبية RSI'},
-  {k:'conf',ar:'الثقة %'},
+  {k:'conf',ar:'قوة الإشارة'},
   {k:'chgP',ar:'تغير اليوم %'},
   {k:'distBuyP',ar:'المسافة إلى منطقة الشراء %'},
   {k:'ma50P',ar:'البعد عن المتوسط 50 %'},
@@ -50,7 +50,7 @@ function scanDigest(rows,name,top,when){
     _t('عدد الشركات المطابقة')+': '+rows.length,''];
   for(const r of rows.slice(0,top||10))
     L.push('• '+r.name+(r.code&&r.code!==r.name?' ('+r.code+')':'')+': '+fp(r.price)+' · '+_t(STANCE_AR[r.stance]||'')
-      +(r.conf!=null?' · '+_t('الثقة')+' '+r.conf+'%':'')+(r.fairDisc!=null?' · '+_t('السعر العادل')+' '+fp(r.fair)+' ('+(r.fairDisc>=0?'+':'')+r.fairDisc.toFixed(0)+'%)':''));
+      +(r.conf!=null?' · '+_t('قوة الإشارة')+' '+r.conf+'/100':'')+(r.fairDisc!=null?' · '+_t('السعر العادل')+' '+fp(r.fair)+' ('+(r.fairDisc>=0?'+':'')+r.fairDisc.toFixed(0)+'%)':''));
   if(!rows.length)L.push(_t('لا توجد شركات تطابق الشروط اليوم.'));
   L.push('',_t('تحليل فني آلي وليس توصية استثمارية.'));
   return L.join('\n');

@@ -39,12 +39,12 @@
       <h3 class="sub-h">المؤشرات الرئيسية</h3>
       <div class="idx-groups" id="homeIdx"><p class="muted small">جارٍ جلب المؤشرات…</p></div>
       <p class="small muted" id="homeIdxNote" hidden>بعض المؤشرات متاحة من TradingView فقط. اختر TradingView مصدرًا للأسعار في الإعدادات لتظهر.</p>
-      <p class="small muted">حسب ساعات التداول المعتادة لكل سوق، ولا يعرف البرنامج العطل الرسمية. التغير من آخر جلستين للمؤشر.</p>
+      <p class="small muted">حسب ساعات التداول المعتادة. العطلات الأمريكية محسوبة مسبقًا، والأعياد وغيرها تُكتشف بعد نحو 45 دقيقة من موعد الافتتاح إذا لم يحدث تداول. التغير من آخر جلستين للمؤشر.</p>
     </section>
     <section class="grid-2 even">
       <div class="card panel"><div class="panel-head"><h2>المحفظة</h2></div><div class="metrics" id="homePort"></div>
         <p class="small muted">بآخر سعر معروف لكل صفقة، وكل عملة على حدة.</p></div>
-      <div class="card panel"><div class="panel-head"><h2>أقوى الفرص</h2><button class="btn xs local-only" id="homeOppNow" type="button">افحص الآن</button></div><p class="small muted" id="homeOppMeta"></p><div id="homeOpp"></div></div>
+      <div class="card panel"><div class="panel-head"><h2>أقوى الفرص</h2><span class="actions"><label class="small" for="homeOppSh"><input id="homeOppSh" type="checkbox"> المتوافق شرعيًا فقط</label><button class="btn xs local-only" id="homeOppNow" type="button">افحص الآن</button></span></div><p class="small muted" id="homeOppMeta"></p><div id="homeOpp"></div></div>
     </section>
     <section class="grid-2 even">
       <div class="card panel"><div class="panel-head"><h2>آخر التنبيهات</h2></div><div id="homeAlerts"></div></div>
@@ -217,12 +217,13 @@
         <span class="eyebrow">القراءة الآلية للوضع الحالي</span>
         <strong id="stanceText">—</strong>
         <p class="sub" id="stanceSub"></p>
+        <p class="small muted" id="candleNote" hidden>⏳ نتيجة مؤقتة: شمعة اليوم لم تكتمل، وقد يتغير الحكم عند الإغلاق.</p>
         <div class="conf">
-          <div class="conf-row"><span>درجة الثقة</span><b id="confVal">—</b></div>
+          <div class="conf-row"><span>قوة الإشارة</span><b id="confVal">—</b></div>
           <div class="meter"><i id="confBar" style="width:0%"></i></div>
           <div class="conf-row"><span id="confNote"></span></div>
         </div>
-        <p class="edu">درجة الثقة تجمع قوة الأسباب المؤيدة والمعارضة، ونسبة نجاح نفس الإعداد على تاريخ السهم نفسه. أقل من 55% تعني إشارة ضعيفة.</p>
+        <p class="edu">قوة الإشارة تجمع الأسباب المؤيدة والمعارضة، ونسبة نجاح نفس الإعداد على تاريخ السهم نفسه. ليست احتمال ربح، ولم تتفوق الإشارات الأقوى على الأضعف في اختبارنا.</p>
         <ul class="reasons" id="reasons"></ul>
         <div class="actions">
           <button class="btn sm local-only" id="watchAdd" type="button">أضف إلى المراقبة</button>
@@ -451,7 +452,7 @@
           <li>تُرصد القمم والقيعان المحلية، وتُجمع المتقاربة سعريًا في منطقة واحدة بعرض يعتمد على متوسط المدى الحقيقي.</li>
           <li>تزيد قوة المنطقة بعدد اللمسات وحداثتها، وبحجم التداول داخلها، وبظهورها على الإطار الأسبوعي، وبتبادلها دور الدعم والمقاومة.</li>
           <li>الاختراق يُعدّ مؤكدًا إذا أغلق السعر بوضوح خلف المنطقة بحجم تداول أعلى من المعتاد بنسبة 40% على الأقل وثبت بعدها.</li>
-          <li>درجة الثقة تجمع قوة الأسباب مع نسبة نجاح نفس الإعداد تاريخيًا على الأصل نفسه.</li>
+          <li>قوة الإشارة تجمع الأسباب الفنية مع نسبة نجاح نفس الإعداد تاريخيًا على الأصل نفسه، وليست احتمال ربح.</li>
         </ul>
       </div>
       <div class="card panel">
@@ -475,7 +476,7 @@
         <span class="actions"><span class="muted small" id="watchMeta"></span><button class="btn sm" id="watchRefresh" type="button">فحص الآن</button></span></div>
       <div class="tbl-wrap">
         <table>
-          <thead><tr><th>الأصل</th><th>السعر</th><th>التغير</th><th>الحكم</th><th>الثقة</th><th>إلى منطقة الشراء</th><th>إلى منطقة البيع</th><th>القوة النسبية <bdi class="ar-only">RSI</bdi></th><th>تنبيه سعري (أعلى / أدنى)</th><th></th></tr></thead>
+          <thead><tr><th>الأصل</th><th>السعر</th><th>التغير</th><th>الحكم</th><th>قوة الإشارة</th><th>إلى منطقة الشراء</th><th>إلى منطقة البيع</th><th>القوة النسبية <bdi class="ar-only">RSI</bdi></th><th>تنبيه سعري (أعلى / أدنى)</th><th></th></tr></thead>
           <tbody id="watchBody"></tbody>
         </table>
       </div>
@@ -531,7 +532,7 @@
           </details>
         </div>
         <label class="field" for="scanStance"><span>الحكم</span><select id="scanStance"><option value="">الكل</option><option value="buy">منطقة شراء</option><option value="sell">منطقة بيع</option><option value="neutral">انتظار</option></select></label>
-        <label class="field" for="scanConf"><span>أدنى ثقة %</span><input id="scanConf" type="number" min="0" max="100" step="5" value="0"></label>
+        <label class="field" for="scanConf"><span>أدنى قوة إشارة</span><input id="scanConf" type="number" min="0" max="100" step="5" value="0"></label>
         <div class="field" id="scanShariaField"><span>التوافق الشرعي</span>
           <details class="dd" id="scanShariaDD"><summary class="dd-btn"><span id="scanShariaLbl">الكل</span></summary>
             <div class="dd-menu" role="group" aria-label="التوافق الشرعي">
@@ -569,7 +570,7 @@
           <label class="field" for="scanAutoName"><span>الفحص</span><select id="scanAutoName"></select></label>
           <label class="field" for="scanAutoTop"><span>عدد الشركات في الرسالة</span><input id="scanAutoTop" type="number" min="1" max="30" data-pref="scanAuto.top"></label>
         </div>
-        <p class="small muted">يعمل والبرنامج مفتوح أو مصغّر، مرة واحدة في اليوم بعد الوقت المختار. تُرتّب النتائج بالثقة. فعّل تيليجرام من الإعدادات.</p>
+        <p class="small muted">يعمل والبرنامج مفتوح أو مصغّر، مرة واحدة في اليوم بعد الوقت المختار. تُرتّب النتائج بقوة الإشارة. فعّل تيليجرام من الإعدادات.</p>
         <p class="small muted" id="scanAutoMeta"></p>
       </details>
       <div class="progress" id="scanProg" hidden><i></i></div>
@@ -588,7 +589,7 @@
             <th><button type="button" data-sort="price">السعر</button></th>
             <th><button type="button" data-sort="chg">تغير اليوم</button></th>
             <th><button type="button" data-sort="stanceN">الحكم</button></th>
-            <th><button type="button" data-sort="conf" data-dir="desc">الثقة</button></th>
+            <th><button type="button" data-sort="conf" data-dir="desc">قوة الإشارة</button></th>
             <th><button type="button" data-sort="distBuy">إلى منطقة الشراء</button></th>
             <th><button type="button" data-sort="fairDisc" title="السعر العادل المحسوب من الأرقام المالية، ونسبة الخصم عنه (موجبة = السعر أقل من العادل). قد يختلف قليلًا عن صفحة التحليل لأن الماسح لا يستخدم المكرر التاريخي للسهم.">السعر العادل</button></th>
             <th><button type="button" data-sort="rr">العائد للمخاطرة</button></th>
@@ -598,9 +599,15 @@
             <th>إشارة بارزة</th>
             <th><button type="button" data-sort="sector">القطاع</button></th>
           </tr></thead>
-          <tbody id="scanBody"><tr><td colspan="15" class="empty">اختر السوق واضغط «ابدأ الفحص». يستغرق فحص السوق السعودي أو المصري دقيقة تقريبًا، وأكبر 500 شركة أمريكية دقيقتين.</td></tr></tbody>
+          <tbody id="scanBody"><tr><td colspan="15" class="empty">اختر السوق واضغط «ابدأ الفحص». أول فحص في اليوم للسوق السعودي أو المصري يستغرق نحو دقيقتين، ولأكبر 500 شركة أمريكية نحو ثلاث دقائق. الفحوص التالية في اليوم نفسه أسرع بكثير.</td></tr></tbody>
         </table>
       </div>
+    </section>
+    <section class="card panel" id="oppLogPanel">
+      <div class="panel-head"><h2>سجل أداء الفرص</h2><span class="actions"><label class="small" for="oppLogSh"><input id="oppLogSh" type="checkbox"> المتوافق شرعيًا فقط</label>
+        <select id="oppLogEx" aria-label="السوق"><option value="">كل الأسواق</option><option value="SR">السوق السعودية</option><option value="CA">البورصة المصرية</option><option value="US">السوق الأمريكية</option></select></span></div>
+      <p class="small muted">تُسجَّل أقوى 10 فرص من فحص ما بعد الإغلاق لكل سوق بسعر إغلاق يوم ظهورها، ثم يُقارَن تغيرها بمؤشر السوق نفسه بعد 5 و20 و60 جلسة. لا تُحسب العمولات ولا التوزيعات.</p>
+      <div id="oppLogBox"></div>
     </section>
   </section>
 
@@ -934,7 +941,7 @@
 
       <section data-pg="alerts" class="card panel local-only" id="oppSet">
         <h2>الفحص الدوري للفرص</h2>
-        <p class="small muted">يفحص البرنامج الأسواق الثلاثة تلقائيًا ما دام مفتوحًا أو مصغّرًا، ويحدّث بطاقة «أقوى الفرص» في الرئيسية. لا يفحص سوقًا مغلقًا؛ تبقى نتيجة آخر فحص له. السوق الأمريكي يُفحص بأكبر 500 شركة. لا يعمل والبرنامج مغلق. هذه أسهم في منطقة شراء بحسب مقاييس البرنامج وليست توصية.</p>
+        <p class="small muted">يفحص البرنامج الأسواق الثلاثة تلقائيًا ما دام مفتوحًا أو مصغّرًا، ويحدّث بطاقة «أقوى الفرص» في الرئيسية. أثناء الجلسة تكون النتيجة مؤقتة. بعد الإغلاق بنحو 35 دقيقة يُفحص السوق مرة أخيرة بأسعار الإغلاق، ثم تبقى نتيجته حتى الجلسة التالية. السوق الأمريكي يُفحص بأكبر 500 شركة. أول فحص في اليوم يأخذ دقيقتين إلى أربع دقائق لكل سوق، وما بعده ثوانٍ. هذه أسهم في منطقة شراء بحسب مقاييس البرنامج وليست توصية.</p>
         <div class="form-grid">
           <label class="field row" for="pOppOn"><input id="pOppOn" type="checkbox" data-pref="opp.on"><span>فحص الأسواق تلقائيًا</span></label>
           <label class="field" for="pOppInt"><span>كل كم</span><select id="pOppInt" data-pref="opp.interval"><option value="15">15 دقيقة</option><option value="30">30 دقيقة</option><option value="60">60 دقيقة</option><option value="120">ساعتان</option><option value="240">4 ساعات</option></select></label>
@@ -944,6 +951,8 @@
           <label class="field row" for="pOppCA"><input id="pOppCA" type="checkbox" data-pref="opp.mk.CA"><span>البورصة المصرية</span></label>
           <label class="field row" for="pOppUS"><input id="pOppUS" type="checkbox" data-pref="opp.mk.US"><span>السوق الأمريكية</span></label>
         </div>
+        <label class="field row" for="pOppSh"><input id="pOppSh" type="checkbox" data-pref="opp.sharia"><span>اعرض الأسهم المتوافقة شرعيًا فقط</span></label>
+        <label class="field row" for="pOppNt"><input id="pOppNt" type="checkbox" data-pref="opp.notify"><span>نبّهني بالفرص الجديدة بعد الإغلاق (سطح المكتب وتيليجرام بحسب إعدادات التنبيهات)</span></label>
         <div class="actions"><button class="btn sm" id="oppNow" type="button">افحص الآن</button><button class="btn sm ghost" id="oppStop" type="button">أوقف الفحص الجاري</button></div>
         <p class="small muted" id="oppMeta"></p>
       </section>
@@ -1053,7 +1062,7 @@
 
       <section data-pg="sys" class="card panel local-only" id="backupPanel">
         <h2>النسخ الاحتياطي لبياناتك</h2>
-        <p class="small muted">يحفظ قائمة المراقبة والتنبيهات والصفقات والمحفظة والمفضلة والرسومات والإعدادات في ملف واحد. يأخذ البرنامج نسخة تلقائية كل أسبوع ويحتفظ بآخر 8 نسخ. المفاتيح وجلسات الدخول لا تدخل في النسخة لحمايتها.</p>
+        <p class="small muted">يحفظ قائمة المراقبة والتنبيهات والصفقات والمحفظة والمفضلة والرسومات والإعدادات في ملف واحد. يأخذ البرنامج نسخة تلقائية كل يوم، ويحتفظ بآخر 10 نسخ يومية ونسخة عن كل أسبوع لثمانية أسابيع قبلها. المفاتيح وجلسات الدخول لا تدخل في النسخة لحمايتها.</p>
         <div class="actions">
           <button class="btn sm primary" id="bkExport" type="button">تصدير نسخة إلى التنزيلات</button>
           <label class="btn sm" for="bkFile">استعادة من ملف…</label><input id="bkFile" type="file" accept=".json,application/json" hidden>
@@ -1121,8 +1130,9 @@
       <p>تُرصد القمم والقيعان المحلية، وتُجمع المتقاربة منها في منطقة واحدة عرضها من متوسط المدى اليومي (ATR). تزيد قوة المنطقة بعدد مرات لمسها وحداثتها وحجم التداول فيها، وبظهورها على الإطار الأسبوعي، وبتبادلها دور الدعم والمقاومة. منطقة الشراء أقرب منطقة قوية تحت السعر، ومنطقة البيع أقرب منطقة قوية فوقه.</p>
       <h3 class="sub-h">الاختراق المؤكد</h3>
       <p>إغلاق واضح خلف المنطقة بحجم تداول يزيد 40% على الأقل عن متوسط 20 يومًا، ثم ثبات السعر بعدها. الاختراق الذي يعود السعر بعده إلى داخل المنطقة يُعد كاذبًا.</p>
-      <h3 class="sub-h">الحكم والثقة</h3>
-      <p>الحكم (شراء أو بيع أو انتظار) يجمع موقع السعر من المناطق والاتجاه والزخم والحجم والعائد إلى المخاطرة. الثقة تجمع قوة هذه الأسباب مع نسبة نجاح نفس الإعداد على السهم نفسه في الاختبار التاريخي. الثقة ليست احتمال ربح مضمون.</p>
+      <h3 class="sub-h">الحكم وقوة الإشارة</h3>
+      <p>الحكم (شراء أو بيع أو انتظار) يجمع موقع السعر من المناطق والاتجاه والزخم والحجم والعائد إلى المخاطرة. قوة الإشارة تجمع هذه الأسباب مع نسبة نجاح نفس الإعداد على السهم نفسه في الاختبار التاريخي، وليست احتمال ربح.</p>
+      <p><b>ماذا يقول الاختبار عن الحكم؟</b> في 24 ديسمبر 2026 طُبّق الحكم على 227 سهمًا من الأسواق الثلاثة لنحو خمس سنوات. بعد 20 جلسة كان متوسط أسهم «شراء» أعلى من متوسط سوقها بـ 0.15% فقط، وهو فارق ضمن هامش الصدفة. الإشارات الأقوى لم تتفوق على الأضعف. الأسهم التي درجة جودتها 70 فأكثر كانت أعلى بنحو 0.5% قبل العمولات. فالحكم يصف وضع السعر ويساعد على تحديد الدخول والوقف، ولا يكفي وحده لقرار الشراء.</p>
       <h3 class="sub-h">خطة السعر والعائد إلى المخاطرة</h3>
       <p>الدخول عند منطقة الشراء، والوقف تحتها بجزء من المدى اليومي، والأهداف الثلاثة هي مناطق المقاومة التالية بالترتيب. العائد إلى المخاطرة = (الهدف الأول − الدخول) ÷ (الدخول − الوقف).</p>
       <h3 class="sub-h">درجة الجودة</h3>
@@ -1130,7 +1140,7 @@
       <h3 class="sub-h">السعر العادل</h3>
       <p>وسيط عدة طرق، كل منها مذكور مع أرقامه: متوسط أهداف المحللين (يُحسب مرتين لأنه يشمل التوقعات والأخبار)، وربحية السهم × مكرر القطاع، والقيمة الدفترية × مضاعف القطاع للبنوك، وعائد التوزيعات مقارنة بالقطاع، ومعادلة جراهام، وربحية السنة القادمة، والمكرر التاريخي للسهم، والتدفق النقدي المخصوم المبسط. تُستبعد الطريقة التي تعطي رقمًا بعيدًا جدًا عن السعر. درجة الثقة تعكس اتفاق الطرق. في الماسح يُحسب بنفس الطريقة دون المكرر التاريخي.</p>
       <h3 class="sub-h">التنبيهات والماسح</h3>
-      <p>تُفحص قائمة المراقبة كل فترة تختارها. كل تنبيه يُرسل مرة واحدة لنفس الحدث. تقاطع المتوسطات وخروج RSI من التشبع يُحسبان على آخر شمعة يومية. الماسح يطبق شروطك معًا، والشركة التي لا تتوفر لها قيمة الشرط تُستبعد.</p>
+      <p>تُفحص قائمة المراقبة كل فترة تختارها. كل تنبيه يُرسل مرة واحدة لنفس الحدث، ولا يتكرر إلا بعد أن يبتعد السعر عن المستوى ثم يعود. الاختراقات والنماذج وتقاطع المتوسطات وخروج RSI من التشبع تُحسب على آخر شمعة يومية مكتملة. الماسح يطبق شروطك معًا، والشركة التي لا تتوفر لها قيمة الشرط تُستبعد.</p>
       <h3 class="sub-h">الضوابط الشرعية والتطهير</h3>
       <p>التصنيف من المصادر المنشورة: للأسهم السعودية قوائم الراجحي المالية والبلاد المالية ود. محمد العصيمي كما ينشرها موقع أرقام، وللمصرية قائمة «أسهم حلال» ومؤشر الشريعة EGX33، وللأمريكية موقع يقين ومؤشر S&P 500 الشرعي، مع فحص مبدئي تلقائي لما لم يُصنَّف. يُذكر كل مصدر وعدد من وافق منها، وتستطيع إضافة قائمتك من الإعدادات. التطهير بالمبلغ المنشور للسهم (دراسة المقاصد للأسهم السعودية) أو بالنسبة من الأرباح، والتقدير التقريبي من الإيراد ودخل الفوائد يُكتب بجانبه «تقريبي».</p>
       <h3 class="sub-h">الزكاة</h3>

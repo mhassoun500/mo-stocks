@@ -10,6 +10,7 @@ function route(){
   if(v==='watch')renderWatch();
   if(v==='funds')loadFundList().then(loadFundStats);
   if(v==='home')renderHome();
+  if(v==='scanner'){renderOppLog();oppFollow().catch(()=>{});}
   if(v==='about')renderAbout();
 }
 (async function boot(){

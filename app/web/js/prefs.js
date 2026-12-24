@@ -142,7 +142,8 @@ async function checkUpdate(manual){
   else if(manual)st.textContent='لديك أحدث إصدار ('+j.current+').';
 }
 
-/* one click: the app downloads the installer, checks its fingerprint, and opens it */
+/* one click: the app downloads the update, checks its fingerprint, installs it over itself and opens again
+   (the installer is opened for the user only when this copy cannot replace itself) */
 async function runUpdate(){
   const u=S.update;if(!u||!u.file||!u.sums){if(S.updateUrl)openExternal(S.updateUrl);return;}
   const go=$('#updateGo');go.disabled=true;const txt=$('#updateText');
@@ -152,7 +153,8 @@ async function runUpdate(){
     if(p.state==='downloading'){txt.textContent=_t('جارٍ تنزيل التحديث…')+' '+(p.total?NUM(Math.round(p.done/p.total*100)+'%'):NUM((p.done/1048576).toFixed(1))+' MB');continue;}
     if(p.state==='error'){txt.textContent=_t(p.message||'تعذّر تنزيل التحديث.');go.disabled=false;
       if(u.page){const a=document.createElement('a');a.href='#';a.textContent=' '+_t('افتح صفحة الإصدار');a.addEventListener('click',e=>{e.preventDefault();openExternal(u.page);});txt.appendChild(a);}return;}
-    if(p.state==='done'){txt.textContent=/\.exe$/i.test(u.file)?_t('تحقّقت بصمة الملف وفُتح برنامج التثبيت. سيُغلق البرنامج الآن ليكمل التثبيت.')
+    if(p.state==='done'){txt.textContent=p.mode==='auto'?_t('تحقّقت بصمة الملف. يُثبَّت التحديث الآن، وسيُغلق البرنامج ثم يُفتح بالإصدار الجديد خلال لحظات.')
+      :/\.exe$/i.test(u.file)?_t('تحقّقت بصمة الملف وفُتح برنامج التثبيت. سيُغلق البرنامج الآن ليكمل التثبيت.')
       :_t('تحقّقت بصمة الملف وفُتح ملف التحديث. أغلق البرنامج، واسحب Mo Stocks إلى مجلد التطبيقات واستبدل القديم، ثم افتحه بزر الفأرة الأيمن ثم «فتح».');return;}
   }
 }

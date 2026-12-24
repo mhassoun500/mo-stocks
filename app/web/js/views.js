@@ -166,10 +166,11 @@ function render(){
   renderFundCard();
 }
 function renderConfidence(){
-  const A=S.A;if(!A)return;const bc=blendConfidence(A,S.bt);
-  if(bc){$('#confVal').textContent=bc.conf+'%';$('#confBar').style.width=bc.conf+'%';
+  const A=S.A;if(!A)return;
+  {const n=$('#candleNote');if(n)n.hidden=!(S.tf!=='H'&&S.source==='live'&&typeof candleOpen==='function'&&candleOpen(S.ex,S.daily||S.data));}const bc=blendConfidence(A,S.bt);
+  if(bc){$('#confVal').textContent=bc.conf+' / 100';$('#confBar').style.width=bc.conf+'%';
     $('#confNote').textContent=bc.hist!=null?'منها نجاح تاريخي '+Math.round(bc.hist)+'% في '+bc.n+' حالة مشابهة':'مبنية على قوة الأسباب الحالية';
-    S.confText='الثقة '+bc.conf+'%';}
+    S.confText='قوة الإشارة '+bc.conf+'/100';}
   else{$('#confVal').textContent='—';$('#confBar').style.width=A.bull+'%';
     $('#confNote').textContent='لا توجد إشارة كافية. ميل المؤشرات '+(A.bull>=50?'نحو الشراء ':'نحو البيع ')+Math.round(Math.abs(A.bull-50)*2.5)+'%';S.confText='';}
 }

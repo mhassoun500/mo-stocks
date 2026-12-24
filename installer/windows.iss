@@ -47,3 +47,5 @@ Type: files; Name: "{commondesktop}\محلل مناطق الأسهم.lnk"
 
 [Run]
 Filename: "{app}\MoStocks.exe"; Description: "{cm:LaunchProgram,Mo Stocks}"; Flags: nowait postinstall skipifsilent
+; a silent install is the program updating itself: open it again when the install is done
+Filename: "{app}\MoStocks.exe"; Flags: nowait runasoriginaluser skipifnotsilent

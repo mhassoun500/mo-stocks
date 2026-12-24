@@ -82,14 +82,28 @@ window.addEventListener('unhandledrejection',e=>{const r=e.reason;if(r instanceo
 function openExternal(url){if(LOCAL)api('/api/open',{url}).catch(()=>{});else window.open(url,'_blank','noopener');}
 
 /* ---------- storage: server file in the app, browser storage on the web ---------- */
+/* A value that could not be read is not "empty": until it is read again, nothing is written over it. */
+const STORE_BAD=new Set(),STORE_SAID={t:0};
+function storeWarn(msg){if(Date.now()-STORE_SAID.t<15000)return;STORE_SAID.t=Date.now();toast(msg,9000);}
 const Store={
   async get(key,def){
-    if(LOCAL){try{const j=await api('/api/store',{key});return j.value==null?def:j.value;}catch(e){return def;}}
+    if(LOCAL){
+      for(let k=0;k<3;k++){
+        try{const j=await api('/api/store',{key});
+          if(j.ok!==false){STORE_BAD.delete(key);
+            if(j.recovered)storeWarn(_t('كان ملف بياناتك تالفًا، فاستُعيدت آخر نسخة سليمة منه تلقائيًا. راجع صفقاتك وإعداداتك.'));
+            return j.value==null?def:j.value;}
+        }catch(e){}
+        await sleep(300);}
+      STORE_BAD.add(key);storeWarn(_t('تعذّرت قراءة بياناتك المحفوظة الآن. لن يكتب البرنامج فوقها. أعد فتح البرنامج.'));return def;}
     try{const v=localStorage.getItem(LS_KEY+':'+key);return v==null?def:JSON.parse(v);}catch(e){return def;}
   },
   async set(key,value){
-    if(LOCAL){try{await apiPost('/api/store',{key,value});}catch(e){}return;}
-    try{localStorage.setItem(LS_KEY+':'+key,JSON.stringify(value));}catch(e){}
+    if(LOCAL){
+      if(STORE_BAD.has(key)){await Store.get(key,null);storeWarn(_t('لم يُحفظ هذا التعديل، لأن بياناتك السابقة لم تُقرأ. أعد فتح البرنامج ثم أعد المحاولة.'));return false;}
+      try{const j=await apiPost('/api/store',{key,value});if(j&&j.ok)return true;}catch(e){}
+      storeWarn(_t('تعذّر حفظ التعديل على القرص. تأكد من المساحة وأن الملف غير مستخدم من برنامج آخر.'));return false;}
+    try{localStorage.setItem(LS_KEY+':'+key,JSON.stringify(value));return true;}catch(e){return false;}
   }
 };
 
@@ -101,7 +115,7 @@ const PREF_DEFAULTS={
   ana:{maFast:20,maSlow:50,rsi:14,bb:20,stopMult:0.5,tf:'D'},
   adv:{cloudFast:9,cloudSlow:21,stLen:10,stMult:3,swing:5,nwBand:8,nwMult:2.5,fibMode:'365'},advShow:{},
   alerts:{enabled:true,interval:15,desktop:true,telegram:true,evDays:3},
-  opp:{on:true,interval:60,mk:{SR:true,CA:true,US:true}},
+  opp:{on:true,interval:60,mk:{SR:true,CA:true,US:true},sharia:false,notify:true},
   scanAuto:{on:false,time:'16:00',name:'',top:10},
   telegram:{enabled:false,chatId:'',commands:false},
   cloudBackup:{on:false,dir:''},

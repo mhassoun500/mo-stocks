@@ -43,7 +43,7 @@ class TradingView(Connector):
     markets = ("SR", "CA", "US", "XX")
     official = False
     gap = 0.1
-    per_min = 120
+    per_min = 200
     retries = 1
 
     def ready(self):

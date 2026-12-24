@@ -175,7 +175,27 @@ def test_rate_limited_source_is_skipped_not_waited_for(monkeypatch):
     r = reg_with(c, b)
     assert r.call("history", "US")[1]["id"] == "a"
     assert r.call("history", "US")[1]["id"] == "b"
-    assert r.stats["a"]["fail"] == 1
+    assert r.stats["a"]["fail"] == 0, "our own limit is not a fault of the source"
+
+
+def test_background_scan_waits_for_its_turn_and_leaves_room_for_the_user(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(base.time, "time", lambda: clock[0])
+    monkeypatch.setattr(base, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    t = Throttle(per_min=10, max_wait=3)
+    with base.patient():
+        for _ in range(9):               # 85% of ten is eight: the ninth waits for the first to be a minute old
+            t.wait()
+    assert clock[0] >= 1060
+    clock[0], t2 = 5000.0, Throttle(per_min=10, max_wait=3)
+    with base.patient():
+        for _ in range(8):
+            t2.wait()
+    t2.wait()
+    t2.wait()                            # the stock the user opens still gets its two places
+    assert clock[0] == 5000.0
+    with pytest.raises(RateLimited):
+        t2.wait()
 
 
 # ---------------------------------------------------------------- default order

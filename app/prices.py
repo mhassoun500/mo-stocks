@@ -2,6 +2,7 @@
 """Price data: Yahoo Finance, Stooq, metals, TradingView history and today's live session, mutual fund prices."""
 from core import *  # noqa: F401,F403
 from sources import REG, NoData, SourcesFailed
+from sources.base import patient
 import sources.quality
 REG.load(os.path.join(DATA_DIR, "source_stats.json"))
 # ================================================================ HTTP with Yahoo cookie + crumb
@@ -289,6 +290,7 @@ def tv_symbol(code, ex):
                 return pre + ":" + c[: -len(suf)]
         return None
     if ex == "US" and re.match(r"^[A-Z][A-Z0-9.\-]{0,9}$", c):
+        c = c.replace("-", ".")      # on TradingView BRK-B is a subtraction, BRK.B the share
         return US_EXCH[c] + ":" + c if US_EXCH.get(c) else c
     return None
 
@@ -430,9 +432,43 @@ def get_funds(force=False):
 
 
 FUND_FAIL_NOTE = {
-    "EG": "تعذّر تحديث قائمة الصناديق المصرية: موقع مباشر صار يطلب تسجيل الدخول لعرض الصناديق، فتظهر آخر قائمة محفوظة.",
+    "EG": "قائمة الصناديق المصرية محفوظة، لأن موقع مباشر صار يطلب تسجيل الدخول لعرضها. أسعارها تُحدَّث من ملف كل صندوق، والصناديق الجديدة لا تظهر.",
     "SA": "تعذّر تحديث قائمة الصناديق السعودية: موقع تداول السعودية لا يسمح للبرامج بقراءتها، فتظهر آخر قائمة محفوظة.",
 }
+
+
+def refresh_eg_prices(items, fetch=None):
+    """Mubasher closed its fund list to visitors, but still publishes each fund's own price file.
+    So the saved list keeps its funds, and their latest price, date and change this year come from those files."""
+    fetch = fetch or (lambda fid: REG.call_one("mubasher", "funds", op="history", fid=fid))
+    year = calendar.timegm((time.gmtime().tm_year, 1, 1, 0, 0, 0)) * 1000
+    todo, lock, fails = list(items), threading.Lock(), [0]
+    out = {i["id"]: dict(i) for i in items}
+
+    def work():
+        while True:
+            with lock:
+                if not todo or fails[0] >= 8:      # the files are closed too: stop asking
+                    return
+                it = todo.pop()
+            try:
+                with patient():
+                    rows = fetch(it["id"])
+            except Exception:
+                with lock:
+                    fails[0] += 1
+                continue
+            if rows and rows[-1][0] >= (it.get("date") or 0):
+                before = [r for r in rows if r[0] < year]
+                out[it["id"]].update(price=rows[-1][4], date=rows[-1][0], stale=time.time() * 1000 - rows[-1][0] > 365 * 86400000,
+                                     ytd=round((rows[-1][4] / before[-1][4] - 1) * 100, 2) if before else it.get("ytd"), fresh=True)
+
+    ths = [threading.Thread(target=work, daemon=True) for _ in range(4)]
+    for t in ths:
+        t.start()
+    for t in ths:
+        t.join(400)
+    return [out[i["id"]] for i in items]
 
 
 def _fetch_all_funds(stale):
@@ -457,6 +493,8 @@ def _fetch_all_funds(stale):
         if not got:
             failed.append(country)
             got = [i for i in (stale or {}).get("items", []) if i.get("country") == country]
+            if country == "EG":
+                got = refresh_eg_prices(got)
         items += got
     if not items:
         return {"ok": False, "error": "تعذّر جلب قائمة الصناديق من مباشر. تحقق من الاتصال."}
@@ -538,6 +576,7 @@ def fetch_fund(code, rng):
 # One request returns the whole market and is kept for two minutes, so the market scan,
 # alerts and the analysis view all share it.
 TV_MARKETS = {"SR": "ksa", "CA": "egypt"}
+TV_SCAN_MARKETS = dict(TV_MARKETS, US="america")    # the US list is only used by the market scans (its 3000 largest)
 LIVE_TTL = 120
 LQ = {}
 LQ_LOCK = threading.Lock()
@@ -550,7 +589,9 @@ def live_quotes(ex):
         return hit[1]
     body = {"filter": [{"left": "type", "operation": "in_range", "right": ["stock", "fund", "dr"]}],
             "columns": ["close", "open", "high", "low", "volume", "time"], "range": [0, 3000]}
-    req = urllib.request.Request("https://scanner.tradingview.com/%s/scan" % TV_MARKETS[ex],
+    if ex == "US":
+        body["sort"] = {"sortBy": "market_cap_basic", "sortOrder": "desc"}
+    req = urllib.request.Request("https://scanner.tradingview.com/%s/scan" % TV_SCAN_MARKETS[ex],
                                  data=json.dumps(body).encode("utf-8"),
                                  headers={"User-Agent": UA, "Content-Type": "application/json",
                                           "Origin": "https://www.tradingview.com",
@@ -575,6 +616,34 @@ def live_quotes(ex):
     with LQ_LOCK:
         LQ[ex] = (time.time(), out)
     return out
+
+
+def session_day(ex):
+    """The day of the newest session that really traded in this market, or None when it cannot be read.
+    It tells an open day from a holiday without a calendar: on a holiday no company has a price of today."""
+    if ex not in TV_SCAN_MARKETS:
+        return None
+    n = {}
+    for bar in live_quotes(ex).values():
+        n[bar[0]] = n.get(bar[0], 0) + 1
+    days = [d for d, k in n.items() if k >= 3]
+    return max(days) if days else None
+
+
+def scan_from_saved(code, ex, saved):
+    """A market scan needs a year of candles of every company, but only today's candle changes during the day.
+    When the saved history already ends on the day of the latest quote, that candle is replaced from the one request
+    that covers the whole market, and the company is not asked for again. None: a full read is needed."""
+    mk = live_market(code, ex) or ("US" if ex == "US" else None)
+    rows = (saved or {}).get("rows") or []
+    if not mk or len(rows) < 2 or not saved.get("ok"):
+        return None
+    sym = code.strip().upper()
+    sym = sym.split(".")[0] if mk != "US" else sym.replace("-", ".")
+    bar = live_quotes(mk).get(sym)
+    if not bar or bar[0] != rows[-1][0] or not rows[-2][4] or abs(bar[4] / rows[-2][4] - 1) > 0.25:
+        return None
+    return dict(saved, rows=rows[:-1] + [bar], live={"source": "TradingView", "delayMin": 15, "day": bar[0], "at": time.time()})
 
 
 def live_market(code, ex):
@@ -654,8 +723,17 @@ def get_history(code, ex, rng, interval="1d", lite=False):
         ttl = 120 if from_tv else 300 if interval != "1d" else (900 if live else 180)
         if time.time() - hit[0] < ttl:
             return patch_live(hit[1], code, ex) if live and not from_tv else hit[1]
+    if lite and interval == "1d":
+        saved = hit[1] if hit else cache_get(key, max_age=5 * 86400)[0]
+        quick = scan_from_saved(code, ex, saved)
+        if quick:
+            return quick
     try:
-        res = _history_live(code, ex, rng, interval, lite)
+        if lite:                       # a scan of a whole market: wait for a turn instead of dropping the company
+            with patient():
+                res = _history_live(code, ex, rng, interval, lite)
+        else:
+            res = _history_live(code, ex, rng, interval, lite)
     except Exception as e:
         if not isinstance(e, NotFound):
             record("WARN", "history %s %s" % (ex, code), e)

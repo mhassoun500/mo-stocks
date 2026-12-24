@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Desktop integration: notifications and Telegram, start with the computer, updates, files, backup and restore."""
 import hashlib
+import tempfile
 from core import *  # noqa: F401,F403
 from prices import *  # noqa: F401,F403
 from markets import *  # noqa: F401,F403
@@ -166,7 +167,7 @@ def check_update():
 
 
 # ---------------------------------------------------------------- one-click update (Phase 6)
-UPD = {"state": "idle", "done": 0, "total": 0, "message": "", "path": ""}
+UPD = {"state": "idle", "done": 0, "total": 0, "message": "", "path": "", "mode": ""}
 UPD_LOCK = threading.Lock()
 
 
@@ -184,11 +185,74 @@ def sums_for(text, name):
     return None
 
 
+def _writable_dir(d):
+    """True when a file can be created in this folder (the installed program can replace itself there)."""
+    try:
+        with tempfile.NamedTemporaryFile(dir=d):
+            return True
+    except OSError:
+        return False
+
+
+def win_install_cmd(installer, app_dir):
+    """The command that installs the new version silently over the current one, in the same folder."""
+    return '"%s" /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /DIR="%s"' % (installer, app_dir)
+
+
+MAC_UPDATE_SH = r"""#!/bin/bash
+# Mo Stocks self-update (macOS): wait for the app to quit, copy the new app out of the disk image over the old one,
+# put the old one back if anything fails, then open the program again.
+DMG="$1"; APP="$2"; PID="$3"
+for i in $(seq 1 80); do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
+MNT=$(mktemp -d /tmp/mostocks-update.XXXXXX)
+OK=0
+if hdiutil attach "$DMG" -nobrowse -readonly -mountpoint "$MNT" >/dev/null 2>&1; then
+  SRC=$(ls -d "$MNT"/*.app 2>/dev/null | head -1)
+  NEW="$APP.new"; OLD="$APP.old"
+  rm -rf "$NEW" "$OLD"
+  if [ -n "$SRC" ] && ditto "$SRC" "$NEW"; then
+    xattr -dr com.apple.quarantine "$NEW" 2>/dev/null
+    if mv "$APP" "$OLD"; then
+      if mv "$NEW" "$APP"; then OK=1; else mv "$OLD" "$APP"; fi
+    fi
+  fi
+  rm -rf "$NEW"
+  hdiutil detach "$MNT" -quiet >/dev/null 2>&1 || hdiutil detach "$MNT" -force -quiet >/dev/null 2>&1
+  [ "$OK" = 1 ] && rm -rf "$OLD"
+fi
+rmdir "$MNT" 2>/dev/null
+open "$APP"
+"""
+
+
+def _mac_bundle():
+    """The .app folder this program runs from, or None (running from source, or not a normal bundle)."""
+    m = re.match(r"^(.*\.app)/Contents/MacOS/[^/]+$", os.path.realpath(sys.executable))
+    return m.group(1) if m else None
+
+
 def _open_installer(path):
+    """Install the downloaded update by itself when this is an installed copy that can replace itself; otherwise open
+    the file for the user as before. Returns True when the app must quit now (the installer or the script takes over)."""
+    UPD["mode"] = "manual"
     if sys.platform == "win32":
-        os.startfile(path)  # noqa: the installer replaces the app, so the app closes right after
+        app_dir = os.path.dirname(os.path.realpath(sys.executable))
+        if FROZEN and path.lower().endswith(".exe") and _writable_dir(app_dir):
+            subprocess.Popen(win_install_cmd(path, app_dir), creationflags=0x00000008 | 0x00000200, close_fds=True)
+            UPD["mode"] = "auto"
+        else:
+            os.startfile(path)  # noqa
         return True
     if sys.platform == "darwin":
+        bundle = _mac_bundle() if FROZEN else None
+        if bundle and path.endswith(".dmg") and _writable_dir(os.path.dirname(bundle)) and os.access(bundle, os.W_OK):
+            fd, sh = tempfile.mkstemp(prefix="mostocks-update-", suffix=".sh")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(MAC_UPDATE_SH)
+            subprocess.Popen(["/bin/bash", sh, path, bundle, str(os.getpid())], start_new_session=True, close_fds=True,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            UPD["mode"] = "auto"
+            return True
         subprocess.Popen(["open", path])
         return False
     subprocess.Popen(["xdg-open", os.path.dirname(path)])
@@ -206,7 +270,7 @@ def download_update(url, name, sums_url, opener=None, fetch=None):
     with UPD_LOCK:
         if UPD["state"] == "downloading":
             return {"ok": False, "error": "التنزيل جارٍ بالفعل."}
-        UPD.update(state="downloading", done=0, total=0, message="", path="")
+        UPD.update(state="downloading", done=0, total=0, message="", path="", mode="")
     path = os.path.join(downloads_dir(), name)
     try:
         with fetch(sums_url) as r:
@@ -267,8 +331,10 @@ def save_file(name, data_url=None, text=None):
 
 # ================================================================ backup and restore
 BACKUP_DIR = os.path.join(DATA_DIR, "backups")
-BACKUP_KEEP = 8
-BACKUP_EVERY = 7 * 86400
+BACKUP_KEEP = 8           # cloud copies, and safety copies made before a restore
+BACKUP_DAYS = 10          # daily copies kept on this computer
+BACKUP_WEEKS = 8          # and one copy a week before those
+BACKUP_EVERY = 86400
 
 
 def backup_payload():
@@ -284,7 +350,7 @@ def backup_payload():
 
 
 def backup_write(folder, kind):
-    """kind: auto (weekly), manual (exported by the user), before-restore (safety copy)."""
+    """kind: auto (daily), manual (exported by the user), before-restore (safety copy)."""
     os.makedirs(folder, exist_ok=True)
     name = "mostocks-backup-%s-%s.json" % (kind, time.strftime("%Y-%m-%d-%H%M%S"))
     path = os.path.join(folder, name)
@@ -380,21 +446,37 @@ def backup_cloud(force=False):
     return path
 
 
+def backup_extra(autos):
+    """The automatic copies that can go: all but the newest ten and the newest of each week for eight weeks before them."""
+    out, weeks = [], []
+    for b in autos[BACKUP_DAYS:]:
+        w = dt.date.fromisoformat(b["date"][:10]).isocalendar()[:2]
+        if w in weeks or len(weeks) >= BACKUP_WEEKS:
+            out.append(b)
+        else:
+            weeks.append(w)
+    return out
+
+
 def backup_prune():
-    for kind in ("auto", "before-restore"):
-        for b in [x for x in backup_list() if x["kind"] == kind][BACKUP_KEEP:]:
-            try:
-                os.remove(os.path.join(BACKUP_DIR, b["name"]))
-            except OSError:
-                pass
+    every = backup_list()
+    gone = backup_extra([x for x in every if x["kind"] == "auto"])
+    gone += [x for x in every if x["kind"] == "before-restore"][BACKUP_KEEP:]
+    for b in gone:
+        try:
+            os.remove(os.path.join(BACKUP_DIR, b["name"]))
+        except OSError:
+            pass
 
 
 def backup_auto():
-    """One automatic copy a week, the newest 8 kept."""
+    """One automatic copy a day. Nothing saved yet means nothing to copy, so an empty file never pushes out a good one."""
     if not os.path.exists(STORE_FILE):
         return None
     autos = [b for b in backup_list() if b["kind"] == "auto"]
     if autos and time.time() - autos[0]["t"] < BACKUP_EVERY:
+        return None
+    if not backup_payload()["data"]:
         return None
     path = backup_write(BACKUP_DIR, "auto")
     backup_prune()
@@ -413,11 +495,7 @@ def backup_restore(obj):
     backup_prune()
     data = dict(obj["data"])
     prefs = data.pop("prefs", None)
-    with Store.lock:
-        tmp = STORE_FILE + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False)
-        os.replace(tmp, STORE_FILE)
+    Store.replace_all(data)
     if prefs is not None:
         Store.set("prefs", prefs)  # goes through the filter that keeps secrets out of the file
     if isinstance(obj.get("fundPrices"), dict):

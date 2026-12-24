@@ -273,3 +273,30 @@ def test_home_opportunities_show_their_market_and_settings_layout(page_for):
     assert abs(src[0] - sec[0]) < 4 and sec[1] > src[3], "the US insiders card under the price source"
     assert abs(sh[1] - src[1]) < 4 and abs(sh[0] - grid[0]) < 4, "the Sharia card takes all the width beside them"
     assert page.errors == []
+
+
+def test_each_currency_stays_on_its_own_and_the_record_of_opportunities(page_for):
+    import core, time
+    now, day = int(time.time() * 1000), 86400000
+    core.Store.set("prefs", {"opp": {"on": False}})
+    core.Store.set("journal", [dict(id=i, code=c, name=c, ex=ex, qty=100, entry=60, last=l, date=now - 9 * day, exit=None)
+                               for i, c, ex, l in (("a", "1120", "SR", 70), ("b", "COMI", "CA", 90))])
+    core.Store.set("opp:SR", {"ex": "SR", "at": now, "n": 385, "reached": 380, "fin": True, "rows": [
+        {"code": "2222", "name": "أرامكو", "nameEn": "Aramco", "price": 26, "conf": 80, "q": 71, "symbol": "2222.SR", "fairDisc": 5}]})
+    core.Store.set("oppLog", [{"ex": "SR", "code": "2222", "symbol": "2222.SR", "name": "أرامكو", "nameEn": "Aramco", "day": now - 3 * day,
+                               "px": 26, "q": 71, "conf": 80, "sh": 1, "r": {"5": [2.5, 1.0]}}])
+    for lang in ("ar", "en"):
+        page = page_for(lang)
+        page.goto(page.base + "#home")
+        page.wait_for_selector("#homeOpp a[data-open='SR:2222']")
+        card = page.inner_text("#homeOpp")
+        assert "380" in card and "385" in card and "71" in card
+        page.goto(page.base + "#scanner")
+        page.wait_for_selector("#oppLogBox table")
+        assert "+2.50%" in page.inner_text("#oppLogBox") and "+1.50%" in page.inner_text("#oppLogBox")
+        page.goto(page.base + "#journal")
+        page.wait_for_function("document.querySelector('#jKpis').textContent.includes('COMI')||document.querySelectorAll('#jKpis br').length>=1")
+        k = page.inner_text("#jKpis")
+        assert "ر.س" in k and "ج.م" in k if lang == "ar" else k.count("\n") > 5
+        assert "16,000" not in k, "riyals and pounds are never added together"
+        assert page.errors == []

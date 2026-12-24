@@ -1,5 +1,5 @@
 /* ================= alert conditions (Phase 4, step 1) =================
-   Pure checks on the last candle, so each alert fires once: its key carries the candle's time (or the level),
+   Pure checks on the last finished candle, so each alert fires once: its key carries the candle's time (or the level),
    and checkWatchlist only reports keys it has not seen before for that asset. */
 
 /* the kinds a user can turn off per asset; 'k' is the group every flag belongs to */
@@ -52,7 +52,7 @@ function fairAlert(D,nm,fair){
   const p=D[N-2].c,c=D[N-1].c,near=Math.abs(c-fair)/fair<=0.01,up=p<fair&&c>=fair,dn=p>fair&&c<=fair;
   if(!near&&!up&&!dn)return null;
   const how=up?_t('صعد السعر إلى السعر العادل'):dn?_t('نزل السعر إلى السعر العادل'):_t('السعر عند السعر العادل');
-  return Object.assign({g:'fair',k:'fair-'+Math.round(fair*100)},AM(nm,': ',AW(how),' '+fp(fair)+' (',AW(_t('الآن')),' '+fp(c)+')'));
+  return Object.assign({g:'fair',k:'fair-'+Math.round(fair*100),lv:fair},AM(nm,': ',AW(how),' '+fp(fair)+' (',AW(_t('الآن')),' '+fp(c)+')'));
 }
 
 /* events within the chosen number of days */
@@ -62,6 +62,20 @@ function eventAlerts(events,nm,days,now){
     if(d>=0&&d<=days)out.push(Object.assign({g:'ev',k:'ev-'+e.t},AM(nm,': ',AW(_t(e.txt)),' ',...(d===0?[AW(_t('اليوم'))]:d===1?[AW(_t('غدًا'))]:d===2?[AW(_t('بعد يومين'))]:[AW(_t('بعد')),' '+d+' ',AW(_t('أيام'))]))));}
   return out;
 }
+
+/* What was already said about an asset: {key:{t,lv}}. An alert that stops being true is not forgotten at once: a price that
+   wobbles round a level would send it again and again. It is forgotten when the price has really moved away. */
+function alertStill(k,s,r,now){const c=r.A.close,A=r.A;
+  if(k==='buy')return!!(A.buy&&c<=A.buy.hi*1.03);
+  if(k==='sell')return!!(A.sell&&c>=A.sell.lo*0.97);
+  const lv=s.lv||+((/^(?:above|below)-(.+)$/.exec(k)||[])[1])||null;
+  if(lv)return Math.abs(c/lv-1)<=0.015;
+  return now-(s.t||now)<15*DAY;}
+function alertMerge(prev,flags,r,now){now=now||Date.now();
+  const old=Array.isArray(prev)?Object.fromEntries(prev.map(k=>[k,{t:now}])):(prev||{}),state={},fresh=[];
+  for(const f of flags){state[f.k]=old[f.k]||{t:now,lv:f.lv};if(!old[f.k])fresh.push(f);}
+  for(const k in old)if(!state[k]&&alertStill(k,old[k],r,now))state[k]=old[k];
+  return{state,fresh};}
 
 /* keep only the kinds this asset still wants */
 const alertWanted=(it,f)=>!(it.off||[]).includes(f.g);

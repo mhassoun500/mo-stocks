@@ -1006,7 +1006,7 @@ test('telegram: commands in Arabic, English and Arabic digits', () => {
 test('telegram: replies carry the screen\'s numbers', () => {
   const D = TG.rowsToData(fixture('1120').rows), I = TG.computeInd(D), A = TG.analyzeCore(D, I, { span: 250, sens: 5, zoneCount: 6 });
   const t = TG.assetReply({ A, j: { name: 'مصرف الراجحي' }, chg: 0.0123, conf: 61 }, '1120');
-  assert.match(t, /مصرف الراجحي \(1120\)/); assert.match(t, /\+1\.23%/); assert.match(t, /الثقة 61%/); assert.match(t, /ليس توصية/);
+  assert.match(t, /مصرف الراجحي \(1120\)/); assert.match(t, /\+1\.23%/); assert.match(t, /قوة الإشارة 61\/100/); assert.match(t, /ليس توصية/);
   const w = TG.watchReply([{ ex: 'SR', code: '1120', short: 'الراجحي' }, { ex: 'US', code: 'X' }], { 'SR:1120': { A } });
   assert.match(w, /الراجحي: /); assert.match(w, /X: لم يُفحص بعد/);
   assert.match(TG.TG_HELP(), /تنبيه 1120 فوق 65/);
@@ -1167,7 +1167,7 @@ test('calculator link: open risk after the new trade adds its loss to what is al
 });
 
 /* ---------- periodic opportunity scan of the three markets (2.20) ---------- */
-const OP = load(['core', 'indicators', 'advanced', 'engine', 'plan', 'opp'], ['oppInterval', 'oppDue', 'oppPick', 'oppUsable', 'OPP_MK']);
+const OP = load(['core', 'indicators', 'advanced', 'engine', 'plan', 'opp'], ['oppInterval', 'oppDue', 'oppPick', 'oppUsable', 'OPP_MK', 'oppBackoff', 'oppLogAdd', 'oppEval', 'oppStats']);
 const HOUR = 3600e3;
 test('opportunity scan: interval is kept in a safe range and falls back to an hour', () => {
   assert.equal(OP.oppInterval(60), 60); assert.equal(OP.oppInterval('120'), 120);
@@ -1199,4 +1199,74 @@ test('opportunity scan: a scan that reached under half of the companies is not s
 test('opportunity scan: the three markets are covered, the US one with a bounded universe', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(OP.OPP_MK.map(m => m.ex))), ['SR', 'CA', 'US']);
   assert.ok(OP.OPP_MK.find(m => m.ex === 'US').size, 'US is limited to the largest companies, not all ~5000');
+});
+
+/* ---------- 2.21-2.23 ---------- */
+const J2 = x => JSON.parse(JSON.stringify(x));
+test('opportunity scan: after a refusal or a stop nothing runs before the wait is over', () => {
+  const now = 1e12;
+  assert.equal(OP.oppDue({ open: true, lastAt: null, now, hold: now + 1, interval: 60 }), false);
+  assert.equal(OP.oppDue({ open: true, lastAt: null, now, hold: now - 1, interval: 60 }), true);
+  assert.deepEqual(J2([1, 2, 3, 9].map(n => OP.oppBackoff(n, 60))), [15, 30, 60, 60]);
+  assert.equal(OP.oppBackoff(5, 15), 15);
+});
+test('opportunity scan: one last scan runs after the close, with the closing prices', () => {
+  const now = 1e12, M = 60000, o = (since, ago) => ({ open: false, since, lastAt: now - ago * M, now, interval: 60 });
+  assert.equal(OP.oppDue(o(20, 40)), false, 'the closing price is not out yet');
+  assert.equal(OP.oppDue(o(40, 60)), true, 'last scan was during the session');
+  assert.equal(OP.oppDue(o(40, 3)), false, 'already scanned after the close');
+  assert.equal(OP.oppDue(o(1000, 900)), false); assert.equal(OP.oppDue(o(1000, 1010)), true, 'the program was closed in the evening');
+});
+test('opportunity scan: quality first, and suspended companies are left out', () => {
+  const t = 1e12, D = 864e5, l = OP.oppPick([{ code: 'A', stance: 'buy', q: 60, conf: 90, t }, { code: 'B', stance: 'buy', q: 80, conf: 78, t }, { code: 'C', stance: 'buy', q: 99, t: t - 30 * D }], 9);
+  assert.equal(l.map(x => x.code).join(), 'B,A');
+});
+test('record of opportunities: no repeats in 30 days, only finished periods, against the index', () => {
+  const D = 864e5, t0 = 1000 * D, row = (i, c) => [t0 + i * D, c, c, c, c, 1];
+  const e = OP.oppLogAdd([], 'SR', [{ code: '1', name: 'a', price: 10, t: t0, q: 70 }], t0 + D);
+  assert.equal(e.length, 1);
+  assert.equal(OP.oppLogAdd(e, 'SR', [{ code: '1', price: 11, t: t0 + 9 * D }], t0 + 10 * D).length, 0);
+  assert.equal(OP.oppLogAdd(e, 'SR', [{ code: '1', price: 11, t: t0 + 40 * D }], t0 + 41 * D).length, 1);
+  const rows = Array.from({ length: 22 }, (_, i) => row(i, 10 + i * 0.1)), idx = Array.from({ length: 22 }, (_, i) => row(i, 100 + i * 0.5));
+  const r = J2(OP.oppEval(e[0], rows, idx));
+  assert.deepEqual(r['5'], [5, 2.5]); assert.deepEqual(r['20'], [20, 10]); assert.equal(r['60'], undefined);
+  assert.equal(J2(OP.oppEval(e[0], rows, idx, t0 + 19 * D))['20'], undefined, 'the candle still open is not used');
+  const s = J2(OP.oppStats([{ r: { 5: [5, 2] } }, { r: { 5: [-1, 1] } }, { r: {} }]))[0];
+  assert.equal(s.n, 2); assert.equal(s.opp, 2); assert.equal(s.idx, 1.5); assert.equal(s.beat, 0.5);
+});
+const CAL2 = load(['core', 'indicators', 'advanced', 'engine', 'plan', 'alerts', 'watch', 'scan', 'home'], ['marketStatus', 'usHolidays', 'candleOpen', 'SEEN_HOL', 'alertMerge', 'alertFlags']);
+test('market calendar: New York holidays by rule', () => {
+  const h = y => [...CAL2.usHolidays(y).full].sort().join(' '), e = y => [...CAL2.usHolidays(y).early].sort().join(' ');
+  assert.equal(h(2026), '2026-01-01 2026-01-19 2026-02-16 2026-04-03 2026-05-25 2026-06-19 2026-07-03 2026-09-07 2026-11-26 2026-12-25');
+  assert.equal(h(2027), '2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24');
+  assert.equal(h(2025), '2025-01-01 2025-01-20 2025-02-17 2025-04-18 2025-05-26 2025-06-19 2025-07-04 2025-09-01 2025-11-27 2025-12-25');
+  assert.equal(e(2025), '2025-07-03 2025-11-28 2025-12-24'); assert.equal(e(2026), '2026-11-27 2026-12-24');
+});
+test('market calendar: Christmas is closed, its eve closes early, and the time since the close is known', () => {
+  const at = x => CAL2.marketStatus('US', new Date(x));
+  const xmas = at('2026-12-25T15:30:00Z'); assert.equal(xmas.open, false); assert.equal(xmas.holiday, true); assert.equal(xmas.mins, 3 * 1440 - 60, 'Monday 09:30');
+  assert.equal(at('2026-12-24T17:59:00Z').open, true); assert.equal(at('2026-12-24T18:00:00Z').open, false); assert.equal(at('2026-12-24T18:40:00Z').since, 40);
+  assert.equal(CAL2.marketStatus('SR', new Date('2026-09-23T08:00:00Z')).holiday, true);
+  assert.equal(CAL2.marketStatus('SR', new Date('2026-12-26T09:00:00Z')).since, 2 * 1440 - 180, 'Saturday noon: since Thursday 15:00');
+  CAL2.SEEN_HOL.SR = '2026-12-22'; assert.equal(CAL2.marketStatus('SR', new Date('2026-12-22T09:00:00Z')).open, false, 'a closure seen from the market'); delete CAL2.SEEN_HOL.SR;
+});
+test('today\'s candle is provisional until the close', () => {
+  const D = [{ t: Date.UTC(2026, 11, 24) }], c = x => CAL2.candleOpen('SR', D, new Date(x));
+  assert.equal(c('2026-12-24T08:00:00Z'), true); assert.equal(c('2026-12-24T12:10:00Z'), true, 'delayed data'); assert.equal(c('2026-12-24T13:00:00Z'), false);
+  assert.equal(CAL2.candleOpen('SR', [{ t: Date.UTC(2026, 11, 23) }], new Date('2026-12-24T08:00:00Z')), false); assert.equal(CAL2.candleOpen('GOLD', D), false);
+});
+test('alerts: a price wobbling round a level is said once, and again after it really moved away', () => {
+  const it = { ex: 'SR', code: '1', short: 'X', above: 65, off: ['zone', 'brk', 'pat', 'ma', 'rsi', 'fair', 'ev', 'trade'] };
+  let state = ['above-65'].slice(1), n = 0;
+  const go = c => { const D = [1, 2].map(t => ({ t, o: c, h: c, l: c, c, v: 1 })), r = { A: { close: c, brk: [], pats: [] }, D, j: {}, events: [] };
+    const m = CAL2.alertMerge(state, CAL2.alertFlags(it, r, []), r, 1e12); state = m.state; n += m.fresh.length; };
+  [65.05, 64.95, 65.02, 64.98, 65.1, 64.97, 65.03].forEach(go); assert.equal(n, 1);
+  go(63); go(65.2); assert.equal(n, 2);
+});
+test('alerts: what a candle confirms is read from the finished candles only', () => {
+  const it = { ex: 'SR', code: '1', short: 'X', off: ['zone', 'pat', 'ma', 'rsi', 'fair', 'ev'] }, D = [1, 2, 3].map(t => ({ t, o: 9, h: 9, l: 9, c: 9, v: 1 }));
+  const b = i => ({ i, dir: 1, status: 'confirmed', z: { lo: 8, hi: 8.5 } });
+  const live = { A: { close: 9, brk: [b(2)], pats: [] }, Ac: { close: 9, brk: [], pats: [] }, D, Dc: D.slice(0, 2), j: {}, events: [] };
+  assert.equal(CAL2.alertFlags(it, live, []).length, 0);
+  assert.equal(CAL2.alertFlags(it, Object.assign({}, live, { Ac: null, Dc: null }), []).length, 1);
 });

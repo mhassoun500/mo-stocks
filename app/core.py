@@ -146,21 +146,116 @@ def errors_text(limit=64 * 1024):
 
 
 # ================================================================ persistent store (prefs, watchlist, journal...)
+class StoreBusy(OSError):
+    """The settings file exists but cannot be read right now (locked by an antivirus or a sync program)."""
+
+
+def _read_store(path):
+    """The saved data as a dict. ValueError when the file is damaged, OSError when it cannot be opened."""
+    with open(path, encoding="utf-8") as f:
+        d = json.load(f)
+    if not isinstance(d, dict):
+        raise ValueError("not a settings file")
+    return d
+
+
 class Store:
+    """Everything the user saved, in one JSON file.
+
+    A file that cannot be read is never treated as empty: writing over it would erase the trades, the watchlist and the
+    settings. A locked file is retried and then refused; a damaged one is set aside and the previous copy is used."""
     lock = threading.Lock()
+    TRIES = 6
+    WAIT = 0.15
+    recovered = ""       # where the data came from after a damaged file: shown once in the page
 
     @classmethod
     def _load(cls):
+        bak = STORE_FILE + ".bak"
+        for attempt in range(cls.TRIES):
+            try:
+                return _read_store(STORE_FILE)
+            except FileNotFoundError:
+                if not os.path.exists(bak):
+                    return {}
+                break                      # stopped between the two renames of a save: the copy is the newest
+            except ValueError:
+                break
+            except OSError as e:
+                if attempt == cls.TRIES - 1:
+                    raise StoreBusy("تعذّر فتح ملف بيانات البرنامج الآن، ولم يُكتب فوقه شيء. أغلق أي برنامج يستخدمه ثم أعد المحاولة. (%s)" % e)
+                time.sleep(cls.WAIT)
+        return cls._recover(bak)
+
+    @classmethod
+    def _recover(cls, bak):
+        if os.path.exists(STORE_FILE):
+            aside = os.path.join(DATA_DIR, "store-damaged-%s.json" % time.strftime("%Y%m%d-%H%M%S"))
+            try:
+                os.replace(STORE_FILE, aside)
+            except OSError:
+                pass
+            record("ERROR", "store", "the settings file was damaged; kept as %s" % aside)
+        found = [(bak, "bak")]
+        folder = os.path.join(DATA_DIR, "backups")
         try:
-            with open(STORE_FILE, encoding="utf-8") as f:
-                return json.load(f)
-        except (OSError, ValueError):
-            return {}
+            found += [(os.path.join(folder, n), "backup") for n in sorted(
+                (n for n in os.listdir(folder) if re.match(r"^mostocks-backup-.*\.json$", n)),
+                key=lambda n: -os.path.getmtime(os.path.join(folder, n)))]
+        except OSError:
+            pass
+        for path, kind in found:
+            try:
+                d = _read_store(path)
+            except (OSError, ValueError):
+                continue
+            if kind == "backup":
+                d = d.get("data")
+                if not isinstance(d, dict):
+                    continue
+            cls.recovered = os.path.basename(path)
+            record("WARN", "store", "data recovered from %s" % path)
+            cls._write(d, keep=False)
+            return d
+        return {}
+
+    @classmethod
+    def _write(cls, d, keep=True):
+        """Written beside the file, flushed to the disk, then swapped in; the version before it stays as .bak."""
+        tmp = STORE_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        for attempt in range(cls.TRIES):
+            try:
+                if keep and os.path.exists(STORE_FILE):
+                    os.replace(STORE_FILE, STORE_FILE + ".bak")
+                os.replace(tmp, STORE_FILE)
+                return
+            except PermissionError:         # Windows: another program is reading it
+                if attempt == cls.TRIES - 1:
+                    raise
+                time.sleep(cls.WAIT)
+
+    @classmethod
+    def read(cls, key, default=None):
+        """Like get, but a file that cannot be read raises instead of looking like "nothing saved"."""
+        with cls.lock:
+            return cls._load().get(key, default)
+
+    @classmethod
+    def replace_all(cls, data):
+        with cls.lock:
+            cls._write(dict(data))
 
     @classmethod
     def get(cls, key, default=None):
-        with cls.lock:
-            return cls._load().get(key, default)
+        try:
+            return cls.read(key, default)
+        except StoreBusy as e:
+            record("WARN", "store.get", e)
+            return default
 
     @classmethod
     def set(cls, key, value):
@@ -174,11 +269,10 @@ class Store:
                     warn("telegram token not saved: %s" % e)
         with cls.lock:
             d = cls._load()
+            if key in d and d[key] == value:
+                return                       # nothing changed: the previous copy stays useful
             d[key] = value
-            tmp = STORE_FILE + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(d, f, ensure_ascii=False)
-            os.replace(tmp, STORE_FILE)
+            cls._write(d)
 
 
 def pref(path, default=None):

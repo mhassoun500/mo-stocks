@@ -135,6 +135,8 @@ class Handler(BaseHTTPRequestHandler):
                                               q.get("lite") == "1"))
             if p == "/api/indices":
                 return self._json(get_main_indices(q.get("ex") or None))
+            if p == "/api/session":
+                return self._json({"ok": True, "days": {ex: session_day(ex) for ex in q.get("ex", "").split(",") if ex in ("SR", "CA", "US")}})
             if p == "/api/index":
                 return self._json(get_index(q.get("ex", "SR"), q.get("range", "2y")))
             if p == "/api/tgbot":
@@ -175,7 +177,9 @@ class Handler(BaseHTTPRequestHandler):
                 hit, _ = cache_get("yaaqen|us")
                 return self._json({"ok": True, "busy": YAAQEN_BUSY.is_set(), "list": hit})
             if p == "/api/store":
-                return self._json({"ok": True, "value": Store.get(q.get("key", ""))})
+                val = Store.read(q.get("key", ""))      # a locked file answers with an error, never with "empty"
+                rec, Store.recovered = Store.recovered, ""
+                return self._json({"ok": True, "value": val, "recovered": rec})
             if p == "/api/autostart":
                 return self._json({"ok": True, "enabled": autostart_state(), "available": FROZEN})
             if p == "/api/tvaccount":

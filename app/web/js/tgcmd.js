@@ -27,7 +27,7 @@ async function guessMarket(code){
 function assetReply(r,code){
   const A=r.A,j=r.j,nm=j.name||code,L=['📈 '+nm+(code&&!nm.includes(code)?' ('+code+')':''),
     _t('السعر')+': '+fp(A.close)+(r.chg!=null?' ('+(r.chg>=0?'+':'')+(r.chg*100).toFixed(2)+'%)':''),
-    _t('الحكم')+': '+_t(STANCE_AR[A.stance]||A.stance||'')+(r.conf!=null?' · '+_t('الثقة')+' '+r.conf+'%':'')];
+    _t('الحكم')+': '+_t(STANCE_AR[A.stance]||A.stance||'')+(r.part?' '+_t('(مؤقت)'):'')+(r.conf!=null?' · '+_t('قوة الإشارة')+' '+r.conf+'/100':'')];
   if(A.buy)L.push(_t('منطقة الشراء')+': '+fp(A.buy.lo)+' – '+fp(A.buy.hi));
   if(A.sell)L.push(_t('منطقة البيع')+': '+fp(A.sell.lo)+' – '+fp(A.sell.hi));
   if(A.stop&&A.t1)L.push(_t('الوقف')+' '+fp(A.stop)+' · '+_t('الهدف الأول')+' '+fp(A.t1)+(A.rr!=null&&isFinite(A.rr)?' · '+_t('العائد إلى المخاطرة')+' 1 : '+A.rr.toFixed(1):''));

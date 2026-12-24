@@ -125,7 +125,8 @@ def _check_pdf():
 
 def main():
     try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        if sys.stdout is not None:           # the windowed program has no console
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception as _e:
         record("WARN", "main.main", _e)
         pass

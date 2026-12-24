@@ -1,21 +1,53 @@
 /* ================= dashboard (Phase 6): markets, portfolio, opportunities, alerts, events ================= */
-/* usual trading hours; public holidays are not known to the app, so it says "usual hours" */
+/* trading hours and holidays */
 /* 2.18: which market an opportunity belongs to, beside its name */
 function mkBadge(ex){const n=SRC_MK[ex];return n?'<span class="mk-badge mk-'+esc(ex)+'" title="'+esc(_t('السوق'))+'">'+esc(_t(n))+'</span>':'';}
 const SESSIONS={SR:{tz:'Asia/Riyadh',days:[0,1,2,3,4],open:600,close:900,ar:'السوق السعودية'},
   CA:{tz:'Africa/Cairo',days:[0,1,2,3,4],open:600,close:870,ar:'البورصة المصرية'},
   US:{tz:'America/New_York',days:[1,2,3,4,5],open:570,close:960,ar:'السوق الأمريكية'}};
 const WD={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6};
-function zoneClock(tz,now){const p=new Intl.DateTimeFormat('en-US',{timeZone:tz,weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);
-  const g=t=>(p.find(x=>x.type===t)||{}).value;return{day:WD[g('weekday')],min:(+g('hour'))*60+(+g('minute'))};}
-/* open or closed now, and minutes until the next change */
+function zoneClock(tz,now){const p=new Intl.DateTimeFormat('en-US',{timeZone:tz,weekday:'short',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);
+  const g=t=>(p.find(x=>x.type===t)||{}).value;return{day:WD[g('weekday')],min:(+g('hour'))*60+(+g('minute')),date:g('year')+'-'+g('month')+'-'+g('day')};}
+const dayPlus=(date,n)=>new Date(Date.parse(date+'T00:00:00Z')+n*864e5).toISOString().slice(0,10);
+const dowOf=date=>new Date(date+'T00:00:00Z').getUTCDay();
+/* New York holidays by rule (the exchange's own), so every year is right without a list */
+const US_HOL={};
+function usHolidays(y){
+  if(US_HOL[y])return US_HOL[y];const D=(m,d)=>y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+  const nth=(m,dow,n)=>{const f=dowOf(D(m,1));return D(m,1+(dow-f+7)%7+(n-1)*7);},lastMon=()=>dayPlus(D(6,1),-((dowOf(D(6,1))+6)%7||7));
+  const seen=d=>dowOf(d)===6?dayPlus(d,-1):dowOf(d)===0?dayPlus(d,1):d;
+  const a=y%19,b=Math.floor(y/100),c=y%100,h=(19*a+b-Math.floor(b/4)-Math.floor((b-Math.floor((b+8)/25)+1)/3)+15)%30,l=(32+2*(b%4)+2*Math.floor(c/4)-h-c%4)%7,m=Math.floor((a+11*h+22*l)/451),em=Math.floor((h+l-7*m+114)/31),ed=(h+l-7*m+114)%31+1;
+  const full=new Set([nth(1,1,3),nth(2,1,3),dayPlus(D(em,ed),-2),lastMon(),seen(D(6,19)),seen(D(7,4)),nth(9,1,1),nth(11,4,4),seen(D(12,25))]);
+  if(dowOf(D(1,1))!==6)full.add(seen(D(1,1)));        /* a Saturday New Year is not moved to Friday */
+  const early=new Set([dayPlus(nth(11,4,4),1),D(12,24),D(7,3)].filter(d=>{const w=dowOf(d);return w>0&&w<6&&!full.has(d);}));   /* 13:00 close */
+  return US_HOL[y]={full,early};}
+const FIXED_HOL={SR:['02-22','09-23'],CA:['01-07']};    /* fixed days only; Eids and moved holidays are seen from the market itself */
+const SEEN_HOL={};                                      /* ex -> date: today, when the market should be open but no company has traded */
+function isHoliday(ex,date){return SEEN_HOL[ex]===date||(ex==='US'?usHolidays(+date.slice(0,4)).full.has(date):(FIXED_HOL[ex]||[]).includes(date.slice(5)));}
+const closeMin=(ex,date)=>ex==='US'&&usHolidays(+date.slice(0,4)).early.has(date)?780:SESSIONS[ex].close;
+const isSession=(ex,date)=>SESSIONS[ex].days.includes(dowOf(date))&&!isHoliday(ex,date);
+/* open or closed now, minutes until the next change, minutes since the last close, and whether today is a holiday or a short day */
 function marketStatus(ex,now){
-  const s=SESSIONS[ex];if(!s)return null;now=now||new Date();const c=zoneClock(s.tz,now);
-  const trading=s.days.includes(c.day),open=trading&&c.min>=s.open&&c.min<s.close;
-  let mins;
-  if(open)mins=s.close-c.min;
-  else{let d=0,m=c.min;for(;d<8;d++){const day=(c.day+d)%7;if(s.days.includes(day)&&(d>0||m<s.open)){mins=d*1440+s.open-m;break;}}}
-  return{ex,open,mins};
+  const s=SESSIONS[ex];if(!s)return null;now=now||new Date();const c=zoneClock(s.tz,now),today=isSession(ex,c.date),end=closeMin(ex,c.date);
+  const open=today&&c.min>=s.open&&c.min<end;let mins=null,since=0;
+  if(open)mins=end-c.min;
+  else{for(let d=0;d<16;d++){const x=dayPlus(c.date,d);if(isSession(ex,x)&&(d>0||c.min<s.open)){mins=d*1440+s.open-c.min;break;}}
+    since=null;for(let d=0;d<16;d++){const x=dayPlus(c.date,-d);if(isSession(ex,x)&&(d>0||c.min>=end)){since=d*1440+c.min-closeMin(ex,x);break;}}}
+  return{ex,open,mins,since,holiday:s.days.includes(c.day)&&isHoliday(ex,c.date),early:today&&end!==s.close,date:c.date};
+}
+/* is the last candle still being formed? (the data is 15 minutes late, so the first 20 minutes after the close count too) */
+function candleOpen(ex,D,now){
+  if(!D||!D.length||!SESSIONS[ex])return false;const st=marketStatus(ex,now);
+  return(st.open||(st.since!=null&&st.since<20))&&new Date(D[D.length-1].t).toISOString().slice(0,10)===st.date;}
+/* a holiday the calendar does not know (Eid, a moved day): half an hour into the session nothing has traded today */
+const SESS={at:0};
+async function checkSessions(now){
+  if(!LOCAL)return;now=now||new Date();if(now-SESS.at<10*60000)return;SESS.at=+now;
+  const ask=Object.keys(SESSIONS).filter(ex=>{const c=zoneClock(SESSIONS[ex].tz,now);if(SEEN_HOL[ex]&&SEEN_HOL[ex]!==c.date)delete SEEN_HOL[ex];
+    return SESSIONS[ex].days.includes(c.day)&&c.min>=SESSIONS[ex].open+45;});
+  if(!ask.length)return;const j=await api('/api/session',{ex:ask.join(',')}).catch(()=>null);if(!j||!j.ok)return;
+  for(const ex of ask){const d=j.days[ex];if(!d)continue;const c=zoneClock(SESSIONS[ex].tz,now);
+    if(new Date(d).toISOString().slice(0,10)<c.date)SEEN_HOL[ex]=c.date;else delete SEEN_HOL[ex];}
 }
 /* the words alone are timeframe names in the dictionary ('Hourly', 'Daily'), so the units here are spelt out */
 const DUR_U=EN?{d:'d',h:'h',m:'min'}:{d:'يوم',h:'ساعة',m:'دقيقة'};
@@ -60,10 +92,10 @@ async function renderIndices(){const box=$('#homeIdx');if(!box)return;
 async function renderHome(){
   if(!$('#view-home')||H.busy)return;H.busy=true;
   try{
-    const now=new Date();
+    const now=new Date();await checkSessions(now);
     $('#homeMarkets').innerHTML=Object.keys(SESSIONS).map(ex=>{const st=marketStatus(ex,now);
-      return '<div class="metric" data-hx="'+ex+'"><span class="k">'+esc(_t(SESSIONS[ex].ar))+'</span><span class="v"><span class="kind '+(st.open?'s':'n')+'">'+esc(_t(st.open?'مفتوحة':'مغلقة'))+'</span></span>'
-        +'<span class="s">'+esc(_t(st.open?'تغلق بعد':'تفتح بعد'))+' '+durText(st.mins)+'</span><span class="s" data-idx="'+ex+'"></span></div>';}).join('');
+      return '<div class="metric" data-hx="'+ex+'"><span class="k">'+esc(_t(SESSIONS[ex].ar))+'</span><span class="v"><span class="kind '+(st.open?'s':'n')+'">'+esc(_t(st.open?'مفتوحة':st.holiday?'عطلة':'مغلقة'))+'</span></span>'
+        +'<span class="s">'+esc(_t(st.open?'تغلق بعد':'تفتح بعد'))+' '+durText(st.mins)+(st.early?' · '+esc(_t('إغلاق مبكر اليوم')):'')+'</span><span class="s" data-idx="'+ex+'"></span></div>';}).join('');
     for(const ex of Object.keys(SESSIONS))api('/api/index',{ex,range:'1mo'}).then(j=>{const el=$('[data-idx="'+ex+'"]');if(!el||!j||!j.ok||!j.rows||j.rows.length<2)return;
       const r=j.rows,ch=r[r.length-1][4]/r[r.length-2][4]-1;el.innerHTML=esc(_t(j.label||''))+' '+chgSpan(ch);}).catch(()=>{});
     renderIndices();

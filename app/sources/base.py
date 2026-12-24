@@ -88,6 +88,21 @@ def retry_after(e):
 
 
 # ---------------------------------------------------------------- throttle
+PATIENT = threading.local()
+PATIENT_WAIT = 75.0      # a background scan waits this long for its turn instead of losing the company
+PATIENT_SHARE = 0.85     # and uses at most this share of the limit, so a stock the user opens is not refused
+
+
+class patient:
+    """`with patient():` marks the work of this thread as background work that can wait for its turn."""
+    def __enter__(self):
+        self.was = getattr(PATIENT, "on", False)
+        PATIENT.on = True
+
+    def __exit__(self, *a):
+        PATIENT.on = self.was
+
+
 class Throttle:
     """At most `per_min` calls a minute and `gap` seconds between two calls, so a source is never hammered."""
 
@@ -98,6 +113,9 @@ class Throttle:
         self.last = 0.0
 
     def wait(self):
+        bg = getattr(PATIENT, "on", False)
+        most = max(1, int(self.per_min * PATIENT_SHARE)) if bg else self.per_min
+        longest = PATIENT_WAIT if bg else self.max_wait
         while True:
             with self.lock:
                 now = time.time()
@@ -106,13 +124,13 @@ class Throttle:
                 need = 0.0
                 if self.gap and self.last:
                     need = max(need, self.last + self.gap - now)
-                if self.per_min and len(self.stamps) >= self.per_min:
-                    need = max(need, self.stamps[0] + 60 - now)
+                if self.per_min and len(self.stamps) >= most:
+                    need = max(need, self.stamps[len(self.stamps) - most] + 60 - now)
                 if need <= 0:
                     self.stamps.append(now)
                     self.last = now
                     return
-                if need > self.max_wait:
+                if need > longest:
                     raise RateLimited("request limit reached, try again in %d s" % need)
             sleep(need)
 
@@ -391,14 +409,16 @@ class Registry:
             self._count(c.id, "nodata", kind=kind, market=market)
             tried.append({"id": c.id, "name": c.name, "state": "nodata"})
             return None, e
+        except RateLimited as e:          # our own limit, not a fault of the source: its record is not touched
+            tried.append({"id": c.id, "name": c.name, "state": "fail", "error": str(e)[:160]})
+            return None, e
         except Exception as e:
             self._count(c.id, "fail", err="%s: %s" % (type(e).__name__, e), kind=kind, market=market)
             tried.append({"id": c.id, "name": c.name, "state": "fail", "error": str(e)[:160]})
-            if not isinstance(e, RateLimited):
-                try:
-                    _core().record("WARN", "source %s %s" % (c.id, kind), e)
-                except Exception:
-                    pass
+            try:
+                _core().record("WARN", "source %s %s" % (c.id, kind), e)
+            except Exception:
+                pass
             return None, e
         self._count(c.id, "ok", (time.time() - t0) * 1000, kind=kind, market=market,
                     stale=is_stale(v) if kind == "history" and isinstance(v, dict) else None)
