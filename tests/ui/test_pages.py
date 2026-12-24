@@ -300,3 +300,49 @@ def test_each_currency_stays_on_its_own_and_the_record_of_opportunities(page_for
         assert "ر.س" in k and "ج.م" in k if lang == "ar" else k.count("\n") > 5
         assert "16,000" not in k, "riyals and pounds are never added together"
         assert page.errors == []
+
+
+@pytest.mark.parametrize("lang", LANGS)
+@pytest.mark.parametrize("width", [1400, 420])
+def test_the_additions_of_2_25(page_for, lang, width):
+    """Strength and safety card, foreign ownership, compound alerts, dividends, rebalancing, correlation."""
+    import core, time
+    day = 86400000
+    core.Store.set("prefs", {"opp": {"on": False}, "rk": {"cap": {"SR": 1000}}})
+    core.Store.set("divFc", None)
+    core.Store.set("portfolios", [])
+    core.Store.set("pfCur", "all")
+    core.Store.set("journal", [dict(id=c, code=c, name=c, ex="SR", qty=q, entry=e, last=e, date=int(time.time() * 1000) - 300 * day, exit=None)
+                               for c, q, e in (("1120", 100, 60), ("2222", 100, 30))])
+    page = page_for(lang)
+    page.set_viewport_size({"width": width, "height": 900})
+    wide = lambda: page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    open_stock(page, "SR", "2222")
+    page.wait_for_function("document.querySelectorAll('#plusBody li').length>=3")
+    card = page.inner_text("#plusBody")
+    assert card.count("⚠") == 3 and "1.50%" in card and "-0.30" in card.replace("\u2212", "-"), card
+    assert wide(), "analysis"
+    page.goto(page.base + "#scanner")
+    page.wait_for_selector("#foBox table")
+    assert page.locator("#foBox tbody a").count() == 2 and wide(), "foreign ownership"
+    page.goto(page.base + "#watch")
+    page.wait_for_selector("#multiAdd", state="visible")
+    page.click("#multiAdd")
+    page.wait_for_selector("#multiList [data-mi]")
+    page.click("#multiList [data-madd]")
+    assert page.locator("#multiList [data-ri]").count() == 2 and wide(), "compound alerts"
+    page.wait_for_timeout(500)
+    assert len(core.Store.get("prefs")["multi"][0]["rules"]) == 2, "kept"
+    page.goto(page.base + "#journal")
+    page.click("#dvGo")
+    page.wait_for_function("/40/.test(document.querySelector('#dvOut').textContent)&&!document.querySelector('#dvGo').disabled", timeout=15000)
+    page.wait_for_selector("#rbBox details")
+    page.click("#rbBox summary")
+    page.click("#rbBox [data-rbs='equal']")
+    assert page.eval_on_selector_all("#rbBox .rb-in", "l=>l.map(i=>i.value)").count("50") == 2 or page.eval_on_selector_all("#rbBox .rb-in", "l=>new Set(l.map(i=>i.value)).size") == 1
+    page.click("#crGo")
+    page.wait_for_function("/1\\.00/.test(document.querySelector('#crOut').textContent)", timeout=15000)
+    assert wide(), "portfolio"
+    if lang == "en":
+        assert not page.evaluate("[...document.querySelectorAll('#dvCard,#rbBox,#crBox')].some(e=>/[\\u0621-\\u064a]{3}/.test(e.innerText.replace('ر.س','')))"), "all in English"
+    assert page.errors == []

@@ -59,6 +59,7 @@ function alertFlags(it,r,trades){
   for(const t of trades)if(t.ex===it.ex&&t.code===it.code&&!t.exit){
     if(t.stop&&A.close<=t.stop)f.push(Object.assign({g:'trade',k:'stop-'+t.id,lv:t.stop},AM(nm,AW(': وصل السعر '),fp(A.close),AW(' إلى وقف الخسارة '),fp(t.stop),AW(' لصفقتك المفتوحة'))));
     if(t.target&&A.close>=t.target)f.push(Object.assign({g:'trade',k:'tgt-'+t.id,lv:t.target},AM(nm,AW(': حققت صفقتك الهدف '),fp(t.target),AW(' (السعر '),fp(A.close)+')')));}
+  if(typeof multiFlags==='function')f.push(...multiFlags(it,r,nm));
   return f.filter(x=>alertWanted(it,x));
 }
 /* the fair value for a stock in the watchlist (cached by the server); null for funds, gold and when it cannot be worked out */
@@ -77,8 +78,10 @@ async function assetEvents(ex,j){
 async function checkWatchlist(notify){
   if(!LOCAL||W.checking||!W.items.length)return;W.checking=true;renderWatch();
   const trades=await Store.get('journal',[]);const state=await Store.get('alertState',{});const fresh=[];
+  const extra={},multi=(P.multi||[]).some(m=>m&&m.on);
+  if(multi){await foLoad().catch(()=>null);for(const ex of ['SR','CA','US']){const c=W.items.filter(x=>x.ex===ex).map(x=>x.code);if(c.length){const j=await api('/api/extra',{ex,codes:c.join(',')}).catch(()=>null);extra[ex]=j&&j.f||{};}}}
   for(const it of W.items){
-    try{const r=await analyzeAsset(it.ex,it.code,true);r.events=await assetEvents(it.ex,r.j);
+    try{const r=await analyzeAsset(it.ex,it.code,true);r.events=await assetEvents(it.ex,r.j);r.extra=(extra[it.ex]||{})[String(it.code).replace('-','.')]||null;
       if(!(it.off||[]).includes('fair'))r.fair=await assetFair(it.ex,it.code,r).catch(()=>null);W.res[wKey(it)]=r;
       const m=alertMerge(state[wKey(it)],alertFlags(it,r,trades),r);
       fresh.push(...m.fresh);state[wKey(it)]=m.state;}
@@ -137,6 +140,7 @@ async function schedulerTick(){
   if(typeof scanAutoTick==='function')scanAutoTick(now).catch(()=>{});
   if(typeof oppTick==='function')oppTick().catch(()=>{});
   if(typeof weeklyTick==='function')weeklyTick(now).catch(()=>{});
+  if(performance.now()>18e4&&typeof shWatch==='function')shWatch().catch(()=>{});   /* after the lists had time to arrive */
   if(P.alerts.enabled&&W.items.length&&Date.now()-W.lastCheck>=Math.max(5,P.alerts.interval)*60000)checkWatchlist(true);
   if(P.report.enabled&&(P.report.days||[]).includes(now.getDay())){const [h,m]=(P.report.time||'09:30').split(':').map(Number);
     if(now.getHours()*60+now.getMinutes()>=h*60+m&&(await Store.get('lastReport',''))!==todayKey())sendReport();}
@@ -180,9 +184,10 @@ async function runScan(){
   await pass(items);
   if(!SC.stop&&lost.length&&SC.rows.length){const again=lost;lost=[];await pass(again);}   /* one more try for the few that failed */
   SC.lost=lost.length;SC.total=items.length;
+  if(!SC.stop){rsRank(SC.rows);await rsSave(ex,SC.rows);}
   renderScan();
   if(!SC.stop&&!SC.rows.length){$('#scanMeta').textContent='لم تصل بيانات أسعار لأي شركة. غالبًا مصدر البيانات يرفض الطلبات مؤقتًا بسبب كثرتها؛ انتظر بضع دقائق ثم أعد الفحص.';
-    $('#scanBody').innerHTML='<tr><td colspan="15" class="status err">لم تصل بيانات أسعار. أعد المحاولة بعد بضع دقائق.</td></tr>';endScan();return;}
+    $('#scanBody').innerHTML='<tr><td colspan="16" class="status err">لم تصل بيانات أسعار. أعد المحاولة بعد بضع دقائق.</td></tr>';endScan();return;}
   if(!SC.stop&&SC.rows.some(r=>!r.sector)){$('#scanMeta').textContent='اكتمل فحص '+SC.rows.length+' شركة · '+fmtLocalTime.format(new Date())+' · جارٍ تصنيف القطاعات…';await loadSectors();}
   else $('#scanMeta').textContent='آخر فحص '+fmtLocalTime.format(new Date())+' · '+SC.rows.length+' شركة';
   if(!SC.stop){$('#scanMeta').textContent+=' · '+_t('جارٍ حساب السعر العادل…');await scanLoadFair(ex,size);renderScan();
@@ -215,14 +220,14 @@ function renderScan(){
   $$('#scanTable th button').forEach(b=>{if(b.dataset.sort===k)b.dataset.dir=dir;else delete b.dataset.dir;});
   $('#scanBody').innerHTML=rows.length?rows.slice(0,2000).map(r=>{const shr=rowSharia(r),pur=purifyInfo(r.code,SC.ex);
     const e33=SC.ex==='CA'&&(egSharia(r.code)||{}).egx33,spus=SC.ex==='US'&&shr&&shr.spus;
-    return '<tr class="clickable" data-sym="'+esc(r.symbol)+'"><td class="nm"><b>'+esc(r.name)+'</b> <span class="num small muted">'+esc(/^\d+$/.test(r.code)||SC.ex==='US'?r.code:'')+'</span>'+(r.segment&&r.segment!=='main'?'<span class="tag seg-'+r.segment+'">'+SEG_AR[r.segment]+'</span>':'')+'</td>'+
+    return '<tr class="clickable" data-sym="'+esc(r.symbol)+'"><td class="nm"><b>'+esc(r.name)+'</b> <span class="num small muted">'+esc(/^\d+$/.test(r.code)||SC.ex==='US'?r.code:'')+'</span>'+(r.segment&&r.segment!=='main'?'<span class="tag seg-'+r.segment+'">'+SEG_AR[r.segment]+'</span>':'')+safeBadge(r.safeN,r.safe)+'</td>'+
       '<td class="sh">'+(shr?shariaTagHTML(shr):'<span class="muted small">—</span>')+(e33?'<span class="tag v" title="ضمن مكونات مؤشر الشريعة EGX33">EGX33</span>':'')+(spus?'<span class="tag v" title="ضمن مؤشر S&P 500 الشرعي">S&P</span>':'')+'</td>'+
       '<td class="pur">'+(pur?'<span class="tag sh-tag v" tabindex="0">'+purifyValHTML(pur)+'<span class="sh-pop" hidden>'+purifyPopHTML(pur.all)+'</span></span>':'<span class="muted small" title="'+esc(_t('غير متوفرة'))+'">—</span>')+'</td>'+
       '<td>'+NUM(fp(r.price))+'</td><td>'+chgSpan(r.chg)+'</td><td><span class="kind '+stanceKind(r.stance)+'">'+STANCE_AR[r.stance]+'</span></td><td>'+(r.conf!=null?NUM(r.conf):'—')+'</td>'+
       '<td>'+(r.distBuy!=null?NUM(pct(r.distBuy)):'—')+'</td>'+
       '<td>'+(r.fair!=null?NUM(fp(r.fair))+' <span class="small" style="color:var('+(r.fairDisc>=0?'--up':'--down')+')">'+NUM((r.fairDisc>=0?'+':'')+r.fairDisc.toFixed(0)+'%')+'</span>':'<span class="muted small">—</span>')+'</td>'+
-      '<td>'+(r.rr!=null?NUM('1 : '+r.rr.toFixed(1)):'—')+'</td><td>'+(r.q!=null?NUM(r.q):'—')+'</td><td>'+(r.rsi!=null?NUM(r.rsi.toFixed(0)):'—')+'</td><td>'+r.trend+'</td><td>'+esc(r.notable||'')+'</td><td>'+esc(r.sector?sectorAr(r.sector):'')+'</td></tr>';}).join('')
-    :'<tr><td colspan="15" class="empty">'+(SC.rows.length?'لا توجد نتائج تطابق التصفية.':'اختر السوق واضغط «ابدأ الفحص».')+'</td></tr>';
+      '<td>'+(r.rr!=null?NUM('1 : '+r.rr.toFixed(1)):'—')+'</td><td>'+(r.q!=null?NUM(r.q):'—')+'</td><td>'+(r.rs!=null?NUM(r.rs):'—')+'</td><td>'+(r.rsi!=null?NUM(r.rsi.toFixed(0)):'—')+'</td><td>'+r.trend+'</td><td>'+esc(r.notable||'')+'</td><td>'+esc(r.sector?sectorAr(r.sector):'')+'</td></tr>';}).join('')
+    :'<tr><td colspan="16" class="empty">'+(SC.rows.length?'لا توجد نتائج تطابق التصفية.':'اختر السوق واضغط «ابدأ الفحص».')+'</td></tr>';
 }
 function renderHeat(){
   const g={};const seg=SC.ex==='SR'?segChoice():null;for(const r of SC.rows){if(r.sector==null||(seg&&!seg.has(r.segment)))continue;const s=sectorAr(r.sector);(g[s]=g[s]||{n:0,chg:0,buy:0});g[s].n++;g[s].chg+=r.chg||0;if(r.stance==='buy')g[s].buy++;}

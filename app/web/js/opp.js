@@ -20,11 +20,13 @@ function oppDue(o){
 /* minutes to wait after n refusals in a row: 15, 30, 60… never more than the interval (at least 15) */
 function oppBackoff(n,interval){return Math.min(Math.max(15,oppInterval(interval)),15*Math.pow(2,Math.max(0,n-1)));}
 /* compact saved rows of one scan: only buy setups; the quality score first, then the strength of the signal.
+   In the Saudi market the order is half quality, half relative strength (see plus.js).
    A company whose last candle is more than a week older than the market's is suspended or not traded: left out. */
-function oppPick(rows,n){
+function oppPick(rows,n,ex){
+  const sc=r=>typeof oppScore==='function'?oppScore(r,ex):(r.q||0);
   const newest=Math.max(0,...(rows||[]).map(r=>r&&r.t||0));
-  return(rows||[]).filter(r=>r&&r.stance==='buy'&&!(r.t&&newest-r.t>7*DAY)).sort((a,b)=>(b.q||0)-(a.q||0)||(b.conf||0)-(a.conf||0)).slice(0,n||OPP_KEEP)
-    .map(r=>({symbol:r.symbol,code:r.code,name:r.name,nameEn:r.nameEn,price:r.price,conf:r.conf,q:r.q,t:r.t||null,auto:r.auto||'',fairDisc:r.fairDisc==null?null:r.fairDisc}));
+  return(rows||[]).filter(r=>r&&r.stance==='buy'&&!(r.t&&newest-r.t>7*DAY)).sort((a,b)=>sc(b)-sc(a)||(b.conf||0)-(a.conf||0)).slice(0,n||OPP_KEEP)
+    .map(r=>({symbol:r.symbol,code:r.code,name:r.name,nameEn:r.nameEn,price:r.price,conf:r.conf,q:r.q,rs:r.rs==null?null:r.rs,t:r.t||null,auto:r.auto||'',fairDisc:r.fairDisc==null?null:r.fairDisc}));
 }
 /* a scan that reached fewer than half of the companies is a refusal by the data source, not a result: the old result stays */
 function oppUsable(reached,total){return total>0&&reached>=Math.ceil(total*0.5);}
@@ -45,7 +47,7 @@ async function oppScanMarket(m){
         if(!j.ok){if(!j.notFound)lost.push(it);else reached++;}
         else{reached++;if(j.rows.length>=60){const D=rowsToData(j.rows),I=computeInd(D);
           const A=analyzeCore(D,I,{span:Math.min(250,D.length),sens:5,zoneCount:6,stopMult:P.ana.stopMult});
-          if(A)rows.push({symbol:it.symbol,code:it.symbol.replace(/\.(SR|CA)$/,''),name:it.short||it.name,nameEn:it.nameEn||it.name,price:A.close,stance:A.stance,conf:A.dirStrength,q:scanExtras(D,I,A).q,t:D[D.length-1].t,auto:it.shariaAuto||''});}}}
+          if(A)rows.push({symbol:it.symbol,code:it.symbol.replace(/\.(SR|CA)$/,''),name:it.short||it.name,nameEn:it.nameEn||it.name,price:A.close,stance:A.stance,conf:A.dirStrength,...(x=>({q:x.q,m12:x.m12}))(scanExtras(D,I,A)),t:D[D.length-1].t,auto:it.shariaAuto||''});}}}
       catch(e){lost.push(it);}
       OPP.done=Math.min(items.length,reached+lost.length);if(OPP.done%20===0)oppMeta();}};
     await Promise.all([worker(),worker(),worker()]);};
@@ -53,10 +55,11 @@ async function oppScanMarket(m){
   if(!OPP.stop&&lost.length&&oppUsable(reached,items.length)){const again=lost;lost=[];await pass(again);}   /* one more try for the few that failed */
   if(OPP.stop)return{ok:false,stopped:true,why:'أُوقف الفحص.'};
   if(!oppUsable(reached,items.length))return{ok:false,why:'مصدر البيانات رفض معظم الطلبات؛ بقيت نتيجة آخر فحص.'};
-  const top=oppPick(rows,OPP_KEEP);
+  rsRank(rows);await rsSave(m.ex,rows);
+  const top=oppPick(rows,OPP_KEEP,m.ex);
   if(top.length&&typeof scanFairOf==='function'){
     const d=await api('/api/scanfund',m.size?{ex:m.ex,size:m.size}:{ex:m.ex}).catch(()=>null);
-    if(d&&d.ok)for(const r of top){const x=scanFairOf(d,r,m.ex);r.fairDisc=x?x.disc:null;}}
+    if(d&&d.ok)for(const r of top){const x=scanFairOf(d,r,m.ex);r.fairDisc=x?x.disc:null;const s=safetyChecks(d.f[r.code]);r.safeN=safeCount(d.f[r.code]);r.safe=s&&r.safeN?s.warn.map(w=>({text:w.text})):null;}}
   const st=marketStatus(m.ex,new Date()),fin=!st.open&&st.since>=OPP_AFTER;
   await Store.set('opp:'+m.ex,{ex:m.ex,at:Date.now(),n:items.length,reached,rows:top,fin});
   if(fin)await oppRecord(m.ex,top);
@@ -90,15 +93,15 @@ async function oppTick(){if(P.opp&&P.opp.on)await oppRun(false);}
 
 /* ---- home card: every market with its own last-scan time ---- */
 function oppRowHTML(r,ex){const sh=oppSharia(r,ex);
-  return '<li><span class="kind s" title="'+esc(_t('درجة الجودة'))+'">'+NUM(r.q||0)+'</span><span><a href="#" data-open="'+esc(ex)+':'+esc(r.code)+'"><b>'+esc(EN?(r.nameEn||r.name):r.name)+'</b></a> <span class="small muted num">'+esc(r.code)+'</span> '+mkBadge(ex)+' '+(sh?shariaTagHTML(sh):'')
-    +' <span class="small muted">'+NUM(fp(r.price))+' · '+esc(_t('قوة الإشارة'))+' '+NUM((r.conf||0)+'/100')+(r.fairDisc!=null?' · '+esc(_t('السعر العادل'))+' '+NUM((r.fairDisc>=0?'+':'')+r.fairDisc.toFixed(0)+'%'):'')+'</span></span></li>';}
+  return '<li><span class="kind s" title="'+esc(_t('درجة الجودة'))+'">'+NUM(r.q||0)+'</span><span><a href="#" data-open="'+esc(ex)+':'+esc(r.code)+'"><b>'+esc(EN?(r.nameEn||r.name):r.name)+'</b></a> <span class="small muted num">'+esc(r.code)+'</span> '+mkBadge(ex)+' '+(sh?shariaTagHTML(sh):'')+safeBadge(r.safeN,r.safe)
+    +' <span class="small muted">'+NUM(fp(r.price))+' · '+esc(_t('قوة الإشارة'))+' '+NUM((r.conf||0)+'/100')+(r.rs!=null?' · '+esc(_t('قوة السهم'))+' '+NUM(r.rs):'')+(r.fairDisc!=null?' · '+esc(_t('السعر العادل'))+' '+NUM((r.fairDisc>=0?'+':'')+r.fairDisc.toFixed(0)+'%'):'')+'</span></span></li>';}
 async function renderHomeOpp(){
   const box=$('#homeOpp');if(!box)return;const parts=[];
   for(const m of OPP_MK){
     if(!(P.opp&&P.opp.mk&&P.opp.mk[m.ex]))continue;
     let d=await Store.get('opp:'+m.ex,null);
     if(!d){const ls=await Store.get('lastScan',null);   /* before the first periodic scan: the last manual scan of that market, if any */
-      if(ls&&ls.ex===m.ex&&ls.rows)d={at:ls.at,rows:oppPick(ls.rows,OPP_KEEP),manual:true};}
+      if(ls&&ls.ex===m.ex&&ls.rows)d={at:ls.at,rows:oppPick(ls.rows,OPP_KEEP,m.ex),manual:true};}
     const st=marketStatus(m.ex,new Date()),all=d?d.rows:[],top=oppShow(all,m.ex).slice(0,5);
     let h='<div class="opp-mk"><h3>'+esc(_t(SESSIONS[m.ex].ar))+' <span class="kind '+(st.open?'s':'n')+'">'+esc(_t(st.open?'مفتوحة':st.holiday?'عطلة':'مغلقة'))+'</span></h3>';
     if(!d)h+='<p class="small muted">'+esc(_t(P.opp.on?'لم يُفحص هذا السوق بعد؛ سيبدأ الفحص تلقائيًا.':'شغّل الفحص الدوري من الإعدادات أو اضغط «افحص الآن».'))+'</p>';
@@ -121,7 +124,7 @@ const OPP_H=[5,20,60],OPP_LOG_MAX=1500;
 function oppLogAdd(log,ex,rows,now){
   const seen=new Set(log.filter(e=>e.ex===ex&&now-e.day<30*DAY).map(e=>e.code));
   return rows.filter(r=>r.t&&now-r.t<7*DAY&&!seen.has(r.code)).slice(0,OPP_LOG_TOP)
-    .map(r=>({ex,code:r.code,symbol:r.symbol,name:r.name,nameEn:r.nameEn,day:r.t,px:r.price,q:r.q,conf:r.conf,sh:oppAllowed(r,ex)?1:0,r:{}}));
+    .map(r=>({ex,code:r.code,symbol:r.symbol,name:r.name,nameEn:r.nameEn,day:r.t,px:r.price,q:r.q,rs:r.rs==null?null:r.rs,conf:r.conf,sh:oppAllowed(r,ex)?1:0,r:{}}));
 }
 /* the change of the stock and of the index from the entry day's close to h sessions later; only finished periods */
 function oppEval(e,rows,idx,upTo){

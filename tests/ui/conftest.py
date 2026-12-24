@@ -37,6 +37,10 @@ HIST = {"1120": fixture("1120")["rows"], "COMI": fixture("COMI")["rows"], "AAPL"
 FUND = {"1120": fixture("4014_fund"), "COMI": fixture("COMI_fund"), "AAPL": fixture("AAPL_fund")}
 
 
+EXTRA = {"2222": {"sector": "Energy Minerals", "net_income_ttm": 5, "cash_f_operating_activities_ttm": -3, "altman_z_score_ttm": 1.2, "current_ratio_fq": 0.7},
+         "1120": {"sector": "Finance", "net_income_ttm": 9}}
+
+
 def route_api(route):
     """Outside data from the fixtures; everything the app keeps for itself goes to the real server."""
     from urllib.parse import parse_qs, urlparse
@@ -44,6 +48,16 @@ def route_api(route):
     q = {k: v[0] for k, v in parse_qs(u.query).items()}
     c = (q.get("code") or q.get("symbol") or "").split(".")[0].upper()
     p = u.path
+    if p == "/api/extra":   # invented figures
+        return route.fulfill(json={"ok": True, "f": {k: v for k, v in EXTRA.items() if k in (q.get("codes") or "").split(",")}})
+    if p == "/api/foreign":
+        return route.fulfill(json={"ok": True, "date": "2026-12-21", "days": 2, "url": "https://n.example/fo", "source": "أرقام",
+                                   "rows": {"1120": {"n": "الراجحي", "own": 12.5, "day": 0.2, "week": 0.6}, "2222": {"n": "أرامكو", "own": 1.5, "day": -0.1, "week": -0.3}}})
+    if p == "/api/history" and c == "2222":
+        import time
+        now = int(time.time() * 1000)
+        return route.fulfill(json={"ok": True, "rows": HIST[c], "name": c, "symbol": c, "source": "fixture", "currency": "SAR",
+                                   "dividends": [[now - 565 * 86400000, 0.3], [now - 200 * 86400000, 0.4]]})
     if p == "/api/history":
         if c in HIST:
             return route.fulfill(json={"ok": True, "rows": HIST[c], "name": c, "symbol": c, "source": "fixture", "currency": "SAR"})

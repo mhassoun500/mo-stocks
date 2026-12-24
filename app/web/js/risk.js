@@ -73,6 +73,7 @@ function renderRisk(){
     h+='<div class="rk-cols"><div><h4>'+_t('التوزيع على القطاعات')+'</h4>'+s.sectors.map(e=>{const nm=e.key?esc(rkSecName(e)):'<span class="muted">'+_t('غير محدد')+'</span>';return '<div class="rk-row"><span>'+nm+'</span>'+rkBar(e.share,e.key&&e.share>lim.secMax)+'<b>'+NUM(e.share.toFixed(1)+'%')+'</b></div>';}).join('')+'</div>'
       +'<div><h4>'+_t('حصة كل سهم')+'</h4>'+s.positions.map(p=>'<div class="rk-row"><span>'+esc(p.name)+'</span>'+rkBar(p.share,p.share>lim.posMax)+'<b>'+NUM(p.share.toFixed(1)+'%')+'</b></div>').join('')+'</div></div></div>';
     return h;}).join('');
+  if(typeof renderRebalance==='function')renderRebalance();
   $('#rkLimTxt').textContent=_t('حدّ السهم الواحد')+' '+lim.posMax+'% · '+_t('حدّ القطاع')+' '+lim.secMax+'%.';
 }
 /* calculator: capital from the portfolio of the market being analysed, and the open risk before and after this trade */

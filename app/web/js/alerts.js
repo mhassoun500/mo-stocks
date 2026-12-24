@@ -11,6 +11,8 @@ const ALERT_KINDS=[
   {k:'rsi',ar:'خروج RSI من التشبع الشرائي أو البيعي'},
   {k:'fair',ar:'بلوغ السعر العادل'},
   {k:'ev',ar:'اقتراب إعلان النتائج أو التوزيع'},
+  {k:'multi',ar:'تنبيهاتك بعدة شروط'},
+  {k:'sh',ar:'تغيّر الحكم الشرعي'},
   {k:'price',ar:'السعر الذي حددته'},
   {k:'trade',ar:'وقف الخسارة والهدف لصفقاتك'}];
 const ALERT_DEFAULT_DAYS=3;
@@ -70,6 +72,7 @@ function alertStill(k,s,r,now){const c=r.A.close,A=r.A;
   if(k==='sell')return!!(A.sell&&c>=A.sell.lo*0.97);
   const lv=s.lv||+((/^(?:above|below)-(.+)$/.exec(k)||[])[1])||null;
   if(lv)return Math.abs(c/lv-1)<=0.015;
+  if(k.startsWith('multi-'))return now-(s.t||now)<3*DAY;
   return now-(s.t||now)<15*DAY;}
 function alertMerge(prev,flags,r,now){now=now||Date.now();
   const old=Array.isArray(prev)?Object.fromEntries(prev.map(k=>[k,{t:now}])):(prev||{}),state={},fresh=[];

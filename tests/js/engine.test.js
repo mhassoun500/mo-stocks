@@ -763,7 +763,7 @@ test('alerts: an asset can turn kinds off', () => {
   assert.equal(AL.alertWanted({ off: ['ma'] }, { g: 'ma' }), false);
   assert.equal(AL.alertWanted({ off: ['ma'] }, { g: 'rsi' }), true);
   assert.equal(AL.alertWanted({}, { g: 'zone' }), true);
-  assert.equal(AL.ALERT_KINDS.length, 9);
+  assert.equal(AL.ALERT_KINDS.length, 11);
 });
 test('alerts: alertFlags on a real series groups every flag and honours the asset choice', () => {
   const D = AL.rowsToData(fixture('1120').rows), I = AL.computeInd(D);
@@ -1269,4 +1269,69 @@ test('alerts: what a candle confirms is read from the finished candles only', ()
   const live = { A: { close: 9, brk: [b(2)], pats: [] }, Ac: { close: 9, brk: [], pats: [] }, D, Dc: D.slice(0, 2), j: {}, events: [] };
   assert.equal(CAL2.alertFlags(it, live, []).length, 0);
   assert.equal(CAL2.alertFlags(it, Object.assign({}, live, { Ac: null, Dc: null }), []).length, 1);
+});
+
+/* ---------- 2.24-2.25 ---------- */
+const PL = load(['core', 'indicators', 'advanced', 'engine', 'plan', 'alerts', 'watch', 'scan', 'plus', 'reports', 'home', 'opp', 'journal', 'risk'],
+  ['yearMom', 'rsRank', 'oppScore', 'oppPick', 'volRatio', 'safetyChecks', 'safeCount', 'multiOk', 'shChanges', 'shAlternatives', 'divForecast', 'divSummary', 'rbPlan', 'rbSuggest', 'corrOf', 'corrSummary', 'rkSummary', 'rkPositions', 'foTop', 'alertMerge']);
+test('relative strength: the year without its last month, ranked inside the market', () => {
+  const D = Array.from({ length: 252 }, (_, i) => ({ c: 100 + i, v: 1 }));
+  assert.equal(PL.yearMom(D).toFixed(4), ((100 + 231) / (100 + 1) - 1).toFixed(4));
+  assert.equal(PL.yearMom(D.slice(0, 200)), null, 'too short a history is not guessed');
+  const rows = Array.from({ length: 21 }, (_, i) => ({ m12: i / 10 })).concat([{ m12: null }]); PL.rsRank(rows);
+  assert.equal(rows[0].rs, 0); assert.equal(rows[10].rs, 50); assert.equal(rows[20].rs, 100); assert.equal(rows[21].rs, null);
+  const few = [{ m12: 1 }, { m12: 2 }]; PL.rsRank(few); assert.equal(few[1].rs, null);
+});
+test('relative strength orders the opportunities in the Saudi market only', () => {
+  const l = [{ code: 'Q', stance: 'buy', q: 80, rs: 10 }, { code: 'S', stance: 'buy', q: 70, rs: 90 }];
+  assert.equal(PL.oppPick(l, 5, 'SR').map(x => x.code).join(), 'S,Q'); assert.equal(PL.oppPick(l, 5, 'US').map(x => x.code).join(), 'Q,S');
+});
+test('safety: plain warnings, banks apart, and too few figures are not judged', () => {
+  const bad = PL.safetyChecks({ sector: 'Retail', net_income_ttm: 5, cash_f_operating_activities_ttm: -3, altman_z_score_ttm: 1.1, current_ratio_fq: 0.8, debt_to_equity_fq: 2.5 });
+  assert.equal(J2(bad.warn.map(x => x.k)).join(), 'z,cr,de,ocf'); assert.match(bad.warn[3].text, /ربح معلن من دون نقد/);
+  assert.equal(PL.safeCount({ sector: 'Retail', net_income_ttm: 5, altman_z_score_ttm: 4, current_ratio_fq: 2 }), 0);
+  assert.equal(PL.safeCount({ sector: 'Retail', current_ratio_fq: 0.5 }), null);
+  assert.equal(PL.safeCount({ sector: 'Finance', net_income_ttm: 5, current_ratio_fq: 0.1, debt_to_equity_fq: 9 }), null);
+  assert.equal(PL.safetyChecks(null), null);
+});
+test('compound alert: every condition must hold, and a missing figure never passes', () => {
+  const m = { on: true, stance: 'buy', sharia: true, rules: [{ f: 'vr', op: 'ge', a: 1.5 }] };
+  assert.equal(PL.multiOk(m, { stance: 'buy', vr: 2 }, 'ok'), true); assert.equal(PL.multiOk(m, { stance: 'buy', vr: 1 }, 'ok'), false);
+  assert.equal(PL.multiOk(m, { stance: 'buy', vr: 2 }, 'doubt'), false); assert.equal(PL.multiOk(m, { stance: 'buy', vr: null }, 'ok'), false);
+  assert.equal(PL.multiOk({ on: true, rules: [] }, {}, 'ok'), false, 'an empty alert never fires'); assert.equal(PL.multiOk(Object.assign({}, m, { on: false }), { stance: 'buy', vr: 2 }, 'ok'), false);
+  const r = { A: { close: 10 } }, f = [{ k: 'multi-1' }]; let x = PL.alertMerge({}, f, r, 1e12); assert.equal(x.fresh.length, 1);
+  x = PL.alertMerge(x.state, [], r, 1e12 + 864e5); x = PL.alertMerge(x.state, f, r, 1e12 + 2 * 864e5); assert.equal(x.fresh.length, 0, 'not repeated within three days');
+});
+test('Sharia change: same source only, first sight is silent, a missing list says nothing', () => {
+  const as = [{ ex: 'SR', code: '1' }], inf = (s, h) => () => s && { s, head: h };
+  let r = PL.shChanges({}, as, inf('ok', 'أرقام · 1'), 1); assert.equal(r.out.length, 0);
+  r = PL.shChanges(r.next, as, inf(null), 2); assert.equal(r.out.length, 0);
+  let c = PL.shChanges(r.next, as, inf('no', 'أرقام · 2'), 3); assert.equal(c.out[0].from + c.out[0].to, 'okno'); assert.equal(PL.shChanges(c.next, as, inf('no', 'أرقام · 3'), 4).out.length, 0);
+  assert.equal(PL.shChanges(r.next, as, inf('no', 'مصدر آخر · 2'), 3).out.length, 0, 'another source is not a change');
+  const d = { f: { A: { sector: 'X', industry: 'i' }, B: { sector: 'X', industry: 'j', market_cap_basic: 9 }, C: { sector: 'X', industry: 'i', market_cap_basic: 1 }, D: { sector: 'Y' }, E: { sector: 'X', industry: 'i', market_cap_basic: 99 } } };
+  assert.equal(PL.shAlternatives('US', 'A', d, { B: 'Bee' }, k => ({ s: k === 'E' ? 'no' : 'ok' })).map(x => x.name).join(), 'C,Bee');
+});
+test('expected dividends: last year repeats, the announced one replaces its estimate, the owed one is added', () => {
+  const D = 864e5, now = Date.UTC(2026, 11, 24), at = d => now - d * D, s = t => Math.round(t / 1000);
+  let l = PL.divForecast([[at(730), 1], [at(365 + 300), 1], [at(300), 1.2], [at(100), 0.5]], null, now);
+  assert.equal(J2(l.map(x => [x.kind, x.amt])).join('|'), 'repeat,1.2|once,0.5');
+  l = PL.divForecast([[at(300), 1.2]], { dividend_ex_date_upcoming: s(now + 50 * D), dividend_payment_date_upcoming: s(now + 70 * D), dividend_amount_upcoming: 2 }, now);
+  assert.equal(l.length, 1); assert.equal(l[0].kind, 'announced'); assert.equal(l[0].amt, 2);
+  l = PL.divForecast([[at(5), 3]], { dividend_ex_date_recent: s(at(5)), dividend_payment_date_recent: s(now + 9 * D), dividend_amount_recent: 3 }, now);
+  assert.equal(l.map(x => x.kind).join(), 'due,once');
+  const c = PL.divSummary([{ cur: 'SAR', name: 'a', qty: 10, value: 100, cost: 50, list: l }, { cur: 'USD', name: 'b', qty: 1, value: 1, cost: 1, list: [{ t: now, amt: 1, kind: 'repeat' }] }]);
+  assert.equal(c.length, 2); assert.equal(c[0].total, 60); assert.equal(c[0].sure, 30); assert.equal(c[1].total, 1);
+});
+test('rebalancing: whole shares, never more than you hold, and the cash it needs', () => {
+  const sum = PL.rkSummary(PL.rkPositions([{ id: 1, code: 'A', ex: 'SR', qty: 30, entry: 10, last: 10 }, { id: 2, code: 'A', ex: 'SR', qty: 30, entry: 10, last: 10 }, { id: 3, code: 'B', ex: 'SR', qty: 10, entry: 30, last: 30 }]), { posMax: 25, secMax: 40 }, { SR: 100 })[0];
+  const p = PL.rbPlan(sum, { A: 40, B: 45 }); assert.equal(p.rows.length, 2, 'two trades of one stock are one holding');
+  assert.equal(p.rows[0].n, -20); assert.equal(p.rows[1].n, 5); assert.equal(p.sell, 200); assert.equal(p.buy, 150); assert.equal(p.cash, 150);
+  assert.equal(PL.rbPlan(sum, { A: 0 }).rows[0].n, -60); assert.equal(PL.rbPlan(sum, {}).rows[0].n, null);
+  assert.equal(J2(PL.rbSuggest(sum, 'equal', 25)).A, 45); assert.equal(J2(PL.rbSuggest(sum, 'cap', 25)).A, 25);
+});
+test('correlation: twins count as one holding, unrelated ones as two', () => {
+  const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(7), walk = () => { let v = 100; return Array.from({ length: 1200 }, () => v *= 1 + (rnd() - 0.5) * 0.02); };
+  const a = walk(), b = walk(); assert.ok(PL.corrOf(a, a.map(x => x * 3)) > 0.999); assert.ok(Math.abs(PL.corrOf(a, b)) < 0.12); assert.equal(PL.corrOf(a.slice(0, 40), b.slice(0, 40)), null);
+  const it = (n, px) => ({ name: n, value: 100, px });
+  assert.ok(Math.abs(PL.corrSummary([it('a', a), it('a2', a)]).bets - 1) < 0.01); assert.ok(PL.corrSummary([it('a', a), it('b', b)]).bets > 1.75);
 });

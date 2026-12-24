@@ -11,6 +11,11 @@ const SCAN_FIELDS=[
   {k:'fairDisc',ar:'الخصم عن السعر العادل %'},
   {k:'rr',ar:'العائد إلى المخاطرة'},
   {k:'q',ar:'درجة الجودة'},
+  {k:'rs',ar:'قوة السهم مقابل سوقه'},
+  {k:'vr',ar:'الحجم إلى المعتاد (مرات)'},
+  {k:'safeN',ar:'عدد تحذيرات السلامة المالية'},
+  {k:'foP',ar:'ملكية الأجانب % (السعودية)'},
+  {k:'foCh',ar:'تغير ملكية الأجانب (نقطة)'},
   {k:'purN',ar:'التطهير'}];
 const SCAN_OPS=[{k:'ge',ar:'أكبر من أو يساوي'},{k:'le',ar:'أصغر من أو يساوي'},{k:'bt',ar:'بين'}];
 
@@ -29,7 +34,7 @@ const scanPass=(r,rules)=>(rules||[]).every(x=>scanRuleOk(r,x));
 function scanExtras(D,I,A){
   const N=D.length,c=D.map(d=>d.c),m50=sma(c,50)[N-1],m200=N>=200?sma(c,200)[N-1]:null,close=D[N-1].c;
   const q=typeof setupScore==='function'?setupScore(D,I,A,N-1):null;
-  return{ma50P:m50?(close/m50-1)*100:null,ma200P:m200?(close/m200-1)*100:null,rr:A.rr!=null&&isFinite(A.rr)?A.rr:null,q:q?q.score:null};
+  return{ma50P:m50?(close/m50-1)*100:null,ma200P:m200?(close/m200-1)*100:null,rr:A.rr!=null&&isFinite(A.rr)?A.rr:null,q:q?q.score:null,m12:typeof yearMom==='function'?yearMom(D):null,vr:typeof volRatio==='function'?volRatio(D):null};
 }
 
 /* the fair value from the market-wide read: same method as the analysis page, without the stock's own past multiple */
@@ -101,7 +106,9 @@ async function scanLoadFair(ex,size){
   if(!['SR','CA','US'].includes(ex))return;
   const d=await api('/api/scanfund',size?{ex,size}:{ex}).catch(()=>null);
   if(!d||!d.ok){SC.fairNote=_t('تعذّر جلب الأرقام المالية لحساب السعر العادل.');return;}
-  for(const r of SC.rows){const x=scanFairOf(d,r,ex);r.fair=x?x.fair:null;r.fairDisc=x?x.disc:null;}
+  if(ex==='SR')await foLoad().catch(()=>null);
+  for(const r of SC.rows){const x=scanFairOf(d,r,ex);r.fair=x?x.fair:null;r.fairDisc=x?x.disc:null;
+    const s=safetyChecks(d.f[r.code]),fo=foOf(ex,r.code);r.safeN=safeCount(d.f[r.code]);r.safe=s&&r.safeN?s.warn.map(w=>({text:w.text})):null;r.foP=fo?fo.own:null;r.foCh=fo?fo.week:null;}
   SC.fairNote='';
   if(ex==='CA')await scanFillYahoo(d,ex);
 }

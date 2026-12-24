@@ -158,6 +158,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(scan_fill_yahoo(q.get("ex", "CA"), q.get("fill", "").split(",")))
                 size = q.get("size") if re.match(r"^(\d+|cap300|all)$", q.get("size", "")) else None
                 return self._json(scan_fundamentals(q.get("ex", "SR"), None if size == "all" else size))
+            if p == "/api/extra":
+                return self._json(company_extra(q.get("ex", "SR"), q.get("codes", "").split(",")))
+            if p == "/api/foreign":
+                import foreign
+                return self._json(foreign.ownership())
             if p == "/api/ussharia":
                 return self._json(us_sharia(q.get("code", "")))
             if p == "/api/sharialists":

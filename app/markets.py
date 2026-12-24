@@ -276,6 +276,10 @@ FUND_COLS = ["close", "price_earnings_ttm", "price_book_fq", "earnings_per_share
              # growth and free cash flow, used by the discounted-cash-flow estimate
              "free_cash_flow_per_share_ttm", "earnings_per_share_diluted_yoy_growth_ttm", "earnings_per_share_diluted_yoy_growth_fy",
              "total_revenue_yoy_growth_ttm"]
+# balance-sheet health, dividends and the industry: used by the scanner, the safety notes and the expected dividends (2.24-2.25)
+EXTRA_COLS = ["industry", "altman_z_score_ttm", "current_ratio_fq", "debt_to_equity_fq", "net_debt_to_ebitda_fq", "interst_cover_ttm",
+              "cash_f_operating_activities_ttm", "free_cash_flow_ttm", "total_debt_fq", "dividend_ex_date_recent", "dividend_payment_date_recent",
+              "dividend_amount_recent", "dividend_ex_date_upcoming", "dividend_payment_date_upcoming", "dividend_amount_upcoming"]
 US_PRIMARY = ("NASDAQ", "NYSE", "AMEX", "NYSE ARCA", "CBOE")
 
 
@@ -776,12 +780,12 @@ def scan_fundamentals(ex, size=None):
     market = TV_MARKET_OF.get(ex)
     if not market:
         return {"ok": False, "error": "unsupported"}
-    key = "scanf|%s|%s" % (ex, size or "all")
+    key = "scanf2|%s|%s" % (ex, size or "all")
     hit, _ = cache_get(key, max_age=12 * 3600)
     if hit:
         return hit
     n = int(size) if str(size or "").isdigit() else 8000
-    cols = ["name"] + FUND_COLS
+    cols = ["name"] + FUND_COLS + EXTRA_COLS
     try:
         d = tv_scan(market, {"filter": _scan_filters(ex, size), "columns": cols,
                              "sort": {"sortBy": "market_cap_basic", "sortOrder": "desc"}, "range": [0, n]}, timeout=60)
@@ -793,13 +797,48 @@ def scan_fundamentals(ex, size=None):
     for row in d.get("data") or []:
         v = (row.get("d") or []) + [None] * len(cols)
         if v[0]:
-            f[str(v[0])] = {c: v[i + 1] for i, c in enumerate(FUND_COLS) if v[i + 1] is not None}
+            f[str(v[0])] = {c: v[i + 1] for i, c in enumerate(FUND_COLS + EXTRA_COLS) if v[i + 1] is not None}
     if not f:
         return {"ok": False, "error": "تعذّر جلب الأرقام المالية لحساب السعر العادل."}
     out = {"ok": True, "ex": ex, "f": f, "med": medians_by_sector(f.values()), "at": time.time(), "source": "TradingView",
            "sectorAr": {k: TV_SECTOR_AR.get(k, k) for k in {x.get("sector") for x in f.values()} if k}}
     cache_put(key, out)
     return out
+
+
+def company_extra(ex, codes, scan=None):
+    """Health and dividend figures of a few chosen companies (the watchlist, the portfolio, the stock on screen) in one read."""
+    market = TV_MARKET_OF.get(ex)
+    codes = sorted({c for c in (str(x).strip().upper().split(".SR")[0].split(".CA")[0].replace("-", ".") for x in codes)
+                    if re.match(r"^[A-Z0-9.]{1,12}$", c)})[:80]
+    if not market or not codes:
+        return {"ok": False, "error": "unsupported"}
+    out, need = {}, []
+    for c in codes:
+        hit, _ = cache_get("extra|%s|%s" % (ex, c), max_age=12 * 3600)
+        if hit is None:
+            need.append(c)
+        elif hit:
+            out[c] = hit
+    if need:
+        cols = ["name", "sector", "market_cap_basic", "net_income_ttm", "close"] + EXTRA_COLS
+        try:
+            d = (scan or tv_scan)(market, {"filter": _scan_filters(ex, None) + [{"left": "name", "operation": "in_range", "right": need}],
+                                           "columns": cols, "range": [0, 200]}, timeout=30)
+        except Exception as e:
+            record("WARN", "markets.company_extra %s" % ex, e)
+            return {"ok": bool(out), "f": out, "error": "تعذّر جلب الأرقام المالية الآن."}
+        got = {}
+        for row in d.get("data") or []:
+            v = (row.get("d") or []) + [None] * len(cols)
+            if v[0]:
+                got[str(v[0])] = {c: v[i] for i, c in enumerate(cols) if i and v[i] is not None}
+        for c in need:
+            cache_put("extra|%s|%s" % (ex, c), got.get(c, {}))
+            if c in got:
+                out[c] = got[c]
+    return {"ok": True, "f": out, "source": "TradingView",
+            "sectorAr": {k: TV_SECTOR_AR.get(k, k) for k in {x.get("sector") for x in out.values()} if k}}
 
 
 def scan_fill_yahoo(ex, codes, fetch=None):

@@ -363,6 +363,11 @@
     </section>
 
     <section class="info-grid local-only" id="infoRow">
+      <div class="card panel" id="plusCard" hidden>
+        <div class="panel-head"><h2>قوة السهم وسلامته</h2></div>
+        <div id="plusBody"></div>
+        <p class="edu">قوة السهم ترتيبه بين شركات سوقه في التغير السنوي دون آخر شهر. تحذيرات السلامة قراءة للأرقام المنشورة، ولا تعني أن الشركة ستتعثر.</p>
+      </div>
       <div class="card panel nine-card" id="nineCard" hidden>
         <div class="panel-head"><h2>تسعة أسئلة قبل القرار</h2><span class="muted small" id="nineNote"></span></div>
         <ul class="list nine-list" id="nineList"></ul>
@@ -482,6 +487,11 @@
       </div>
       <p class="small muted">أضف أي سهم أو معدن من صفحة التحليل بزر «أضف إلى المراقبة». يفحص البرنامج القائمة دوريًا وينبّهك عند دخول منطقة شراء أو بيع، أو اختراق مؤكد بحجم، أو اكتمال نموذج، أو تقاطع المتوسطات، أو خروج RSI من التشبع، أو بلوغ السعر العادل، أو بلوغ تنبيه سعري، أو اقتراب حدث مهم، أو وصول صفقة مفتوحة إلى الهدف أو الوقف. من «أنواع التنبيه» تختار ما تريده لكل أصل.</p>
     </section>
+    <section class="card panel" id="multiCard">
+      <div class="panel-head"><h2>تنبيه بعدة شروط معًا</h2><button class="btn sm" id="multiAdd" type="button">أضف تنبيهًا</button></div>
+      <p class="small muted">يُطبَّق على كل أسهم قائمة المراقبة، ولا يصل إلا إذا تحققت الشروط كلها. الحجم يُحسب على آخر جلسة مكتملة. الشركة التي لا يتوفر لها رقم مطلوب لا يصل عنها تنبيه.</p>
+      <div id="multiList"></div>
+    </section>
     <section class="card panel local-only" id="aiNewsCard">
       <div class="panel-head"><h2>ملخص أخبار المراقبة بالمساعد الذكي</h2><button class="btn sm" id="aiNewsGo" type="button">لخّص الأخبار</button></div>
       <p class="small muted">يجمع البرنامج عناوين آخر أسبوعين لكل أصل في قائمة المراقبة (حتى 15 أصلًا) من مصادر الأخبار، ثم يلخّصها المساعد الذي اخترته. يُرسل العناوين فقط.</p>
@@ -594,14 +604,20 @@
             <th><button type="button" data-sort="fairDisc" title="السعر العادل المحسوب من الأرقام المالية، ونسبة الخصم عنه (موجبة = السعر أقل من العادل). قد يختلف قليلًا عن صفحة التحليل لأن الماسح لا يستخدم المكرر التاريخي للسهم.">السعر العادل</button></th>
             <th><button type="button" data-sort="rr">العائد للمخاطرة</button></th>
             <th><button type="button" data-sort="q" title="درجة جودة إعداد الشراء من 100">الجودة</button></th>
+            <th><button type="button" data-sort="rs" title="ترتيب السهم بين شركات سوقه في التغير السنوي دون آخر شهر: 100 الأقوى. في اختبارنا تفوّق أقوى خُمس في السوق السعودي، ولم يثبت ذلك في مصر وأمريكا.">قوة السهم</button></th>
             <th><button type="button" data-sort="rsi">القوة النسبية <bdi class="ar-only">RSI</bdi></button></th>
             <th><button type="button" data-sort="trendN">الاتجاه</button></th>
             <th>إشارة بارزة</th>
             <th><button type="button" data-sort="sector">القطاع</button></th>
           </tr></thead>
-          <tbody id="scanBody"><tr><td colspan="15" class="empty">اختر السوق واضغط «ابدأ الفحص». أول فحص في اليوم للسوق السعودي أو المصري يستغرق نحو دقيقتين، ولأكبر 500 شركة أمريكية نحو ثلاث دقائق. الفحوص التالية في اليوم نفسه أسرع بكثير.</td></tr></tbody>
+          <tbody id="scanBody"><tr><td colspan="16" class="empty">اختر السوق واضغط «ابدأ الفحص». أول فحص في اليوم للسوق السعودي أو المصري يستغرق نحو دقيقتين، ولأكبر 500 شركة أمريكية نحو ثلاث دقائق. الفحوص التالية في اليوم نفسه أسرع بكثير.</td></tr></tbody>
         </table>
       </div>
+    </section>
+    <section class="card panel" id="foPanel">
+      <div class="panel-head"><h2>تغيّر ملكية الأجانب في السوق السعودي</h2></div>
+      <div id="foBox"></div>
+      <p class="small muted">من الخبر اليومي المجاني لموقع أرقام، للاستخدام الشخصي. تتراكم الأيام كلما فتحت البرنامج.</p>
     </section>
     <section class="card panel" id="oppLogPanel">
       <div class="panel-head"><h2>سجل أداء الفرص</h2><span class="actions"><label class="small" for="oppLogSh"><input id="oppLogSh" type="checkbox"> المتوافق شرعيًا فقط</label>
@@ -662,6 +678,9 @@
       <ul class="rk-alerts" id="rkAlerts" hidden></ul>
       <p class="small muted rk-lim"><span id="rkLimTxt"></span> <a href="#prefs" id="rkGoSet">غيّر الحدّين من الإعدادات</a></p>
       <div id="rkMarkets"></div>
+      <div id="rbBox"></div>
+      <div class="local-only" id="crBox"><div class="panel-head"><h3 class="sub-h">ترابط أسهمك</h3><button class="btn sm" id="crGo" type="button">احسب الترابط</button></div>
+        <p class="small muted">هل تتحرك أسهمك معًا رغم اختلاف قطاعاتها؟ يُحسب من التغير اليومي في آخر سنة، لأكبر 15 سهمًا في كل سوق.</p><div id="crOut"></div></div>
       <p class="edu">المخاطرة المفتوحة هي الخسارة لو ضُربت أوقاف كل الصفقات من سعرها الحالي. صفقة بلا وقف لا تدخل في الحساب ويُنبَّه عليها. وحصة السهم محسوبة من قيمة أسهم السوق مع النقد الذي تدخله، وللمحفظة المختارة أعلاه.</p>
     </section>
     <section class="card panel">
@@ -670,6 +689,11 @@
         <table><thead><tr><th>الأصل</th><th>الكمية</th><th>الدخول</th><th>السعر الحالي</th><th>الربح / الخسارة</th><th>الوقف</th><th>الهدف</th><th>المضاعف</th><th></th></tr></thead>
         <tbody id="jOpen"></tbody></table>
       </div>
+    </section>
+    <section class="card panel local-only" id="dvCard">
+      <div class="panel-head"><h2>التوزيعات المتوقعة</h2><button class="btn sm" id="dvGo" type="button">احسب</button></div>
+      <p class="small muted">ما يُتوقع وصوله من صفقاتك المفتوحة خلال 12 شهرًا، لكل عملة على حدة. المعلن من الشركة مؤكد، والباقي تقدير يفترض أن الشركة تكرر توزيعات السنة الماضية في مواعيدها. قبل الضرائب والتطهير.</p>
+      <div id="dvOut"></div>
     </section>
     <section class="card panel" id="purCard">
       <div class="panel-head"><h2>التطهير المستحق</h2><span class="actions"><button class="btn sm local-only" id="purCalc" type="button">احسب مع التوزيعات</button></span></div>
