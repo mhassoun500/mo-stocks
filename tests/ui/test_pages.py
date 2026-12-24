@@ -6,6 +6,15 @@ import pytest
 LANGS = ["ar", "en"]
 
 
+def until(page, check, ms=8000):
+    """Waits for something the app saves; a fixed pause is too short on a busy machine."""
+    for _ in range(ms // 100):
+        if check():
+            return True
+        page.wait_for_timeout(100)
+    return check()
+
+
 def open_stock(page, ex, code):
     page.goto(page.base + "#analysis")
     try:
@@ -93,7 +102,7 @@ def test_keyboard_shortcuts_and_the_tour(page_for):
     page.keyboard.press("Escape")
     assert page.is_hidden("#kbdHelp")
     import core
-    assert core.Store.get("tourDone") is True
+    assert until(page, lambda: core.Store.get("tourDone") is True)
     assert page.errors == []
 
 
@@ -206,7 +215,7 @@ def test_portfolios_backtest_performance_telegram_and_cloud(page_for, lang):
     page.click("#jNew")
     page.fill("#fCode", "2222"); page.fill("#fQty", "5"); page.fill("#fEntry", "27")
     page.click("#fSave")
-    page.wait_for_timeout(400)
+    until(page, lambda: len(core.Store.get("journal")) == 2)
     saved = core.Store.get("journal")
     assert len(saved) == 2 and saved[0].get("pf") in (None, "main") and saved[1]["pf"].startswith("p"), saved
     page.select_option("#pfSel", "main")
@@ -216,8 +225,7 @@ def test_portfolios_backtest_performance_telegram_and_cloud(page_for, lang):
     page.wait_for_timeout(200)
     assert "2222" in page.inner_text("#jOpen") and "1120" in page.inner_text("#jOpen")
     page.select_option("#jOpen select[data-mv='%s']" % saved[1]["id"], "main")
-    page.wait_for_timeout(400)
-    assert all(t.get("pf", "main") == "main" for t in core.Store.get("journal")), "moved to the main portfolio"
+    assert until(page, lambda: all(t.get("pf", "main") == "main" for t in core.Store.get("journal"))), "moved to the main portfolio"
     assert page.is_visible("#pfGo")
     # the scanner's conditions on past data
     page.goto(page.base + "#scanner")
@@ -331,8 +339,7 @@ def test_the_additions_of_2_25(page_for, lang, width):
     page.wait_for_selector("#multiList [data-mi]")
     page.click("#multiList [data-madd]")
     assert page.locator("#multiList [data-ri]").count() == 2 and wide(), "compound alerts"
-    page.wait_for_timeout(500)
-    assert len(core.Store.get("prefs")["multi"][0]["rules"]) == 2, "kept"
+    assert until(page, lambda: len(((core.Store.get("prefs").get("multi") or [{}])[0]).get("rules", [])) == 2), "kept"
     page.goto(page.base + "#journal")
     page.click("#dvGo")
     page.wait_for_function("/40/.test(document.querySelector('#dvOut').textContent)&&!document.querySelector('#dvGo').disabled", timeout=15000)

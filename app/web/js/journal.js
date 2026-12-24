@@ -24,7 +24,7 @@ function renderPfBar(){const sel=$('#pfSel');if(!sel)return;
   sel.innerHTML='<option value="all">'+esc(_t('كل المحافظ'))+' ('+NUM(J.all.length)+')</option>'+J.pfs.map(p=>'<option value="'+esc(p.id)+'">'+esc(_t(p.name))+' ('+NUM(cnt(p.id))+')</option>').join('');sel.value=J.pf;
   const f=$('#fPf');if(f){const v=f.value;f.innerHTML=J.pfs.map(p=>'<option value="'+esc(p.id)+'">'+esc(_t(p.name))+'</option>').join('');f.value=v&&J.pfs.some(p=>p.id===v)?v:(J.pf==='all'?PF_MAIN:J.pf);}
   const one=J.pf!=='all';for(const id of ['#pfRen','#pfDel'])if($(id))$(id).disabled=!one;if($('#pfDel'))$('#pfDel').disabled=!one||J.pf===PF_MAIN;}
-async function pfSwitch(id){J.pf=id;jView();await savePfs();renderPfBar();renderJournal();if(typeof renderStats==='function')renderStats();}
+async function pfSwitch(id){J.pf=id;jView();renderPfBar();renderJournal();if(typeof renderStats==='function')renderStats();await savePfs();}   /* shown at once; a slow disk only delays the saving */
 async function pfAddNew(){const inp=$('#pfName'),name=inp.value.trim();if(!name){toast('اكتب اسم المحفظة.');inp.focus();return;}
   if(J.pfs.some(p=>p.name===name)){toast('يوجد محفظة بهذا الاسم.');return;}
   const id='p'+Date.now().toString(36);J.pfs.push({id,name});inp.value='';await pfSwitch(id);toast('أُنشئت المحفظة.');}
