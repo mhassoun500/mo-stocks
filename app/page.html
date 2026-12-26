@@ -376,6 +376,11 @@ html.edu-on .edu{display:block}
 .paste{padding:16px;display:flex;flex-direction:column;gap:10px}
 .paste textarea{width:100%;min-height:150px;font-family:var(--f-num);font-size:12.5px;direction:ltr;text-align:left;background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}
 .drop-hint{position:fixed;inset:0;background:var(--buy-soft);border:3px dashed var(--accent);display:flex;align-items:center;justify-content:center;font-family:var(--f-display);font-size:24px;color:var(--accent);z-index:20;pointer-events:none}
+.logo .lb{transform-box:fill-box;transform-origin:50% 100%}.logo .lo{transform-box:fill-box;transform-origin:50% 50%}
+@media (prefers-reduced-motion:no-preference){.logo.in .lb{animation:lgIn .55s cubic-bezier(.3,1.5,.5,1) calc(var(--i)*90ms) backwards}.logo.in .lo{animation:lgRing .5s cubic-bezier(.3,1.7,.5,1) .6s backwards}
+.logo.wave .lb{animation:lgWave .7s ease-in-out calc(var(--i)*90ms)}.logo.wave .lo{animation:lgPop .6s ease-in-out .5s}}
+@keyframes lgIn{from{transform:scaleY(0)}}@keyframes lgRing{from{transform:scale(0)}}
+@keyframes lgWave{40%{transform:scaleY(.5)}75%{transform:scaleY(1.1)}}@keyframes lgPop{40%{transform:scale(.7)}75%{transform:scale(1.18)}}
 @media (prefers-reduced-motion:no-preference){.btn,.seg button,.chip span,.nav a{transition:background .15s,border-color .15s,color .15s}}
 @media (max-width:520px){.metric .v{font-size:16px}.brand .logo{width:40px;height:40px}}
 .tv-acct{display:flex;align-items:center;gap:8px;margin:10px 0 4px;font-weight:600}
@@ -508,7 +513,7 @@ kbd{font-family:ui-monospace,monospace;font-size:12px;border:1px solid var(--lin
 <div class="app" dir="rtl" lang="ar">
   <header class="top">
     <div class="brand">
-      <svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="شعار Mo Stocks"> <defs> <linearGradient id="mobg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#123049"/><stop offset="1" stop-color="#0a1a2b"/></linearGradient> <linearGradient id="mogr" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1fae86"/><stop offset="1" stop-color="#5be0b5"/></linearGradient> </defs> <rect width="128" height="128" rx="28" fill="url(#mobg)"/> <path d="M22 100 V38 L46 70 L70 38 V100" fill="none" stroke="#eef3f8" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/> <circle cx="96" cy="86" r="13" fill="none" stroke="url(#mogr)" stroke-width="10"/> <path d="M84 58 L104 34" fill="none" stroke="url(#mogr)" stroke-width="7" stroke-linecap="round"/> <path d="M93 32 H107 V46" fill="none" stroke="#5be0b5" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/> </svg>
+      <svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="شعار Mo Stocks"><defs><linearGradient id="mobg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#143651"/><stop offset="1" stop-color="#0a1a2b"/></linearGradient></defs><rect width="128" height="128" rx="28" fill="url(#mobg)"/><rect class="lb" style="--i:0" x="14.25" y="33" width="11.5" height="70" rx="5.75" fill="#f5f8fa"/><rect class="lb" style="--i:1" x="30.25" y="41" width="11.5" height="31" rx="5.75" fill="#f5f8fa"/><rect class="lb" style="--i:2" x="46.25" y="55" width="11.5" height="31" rx="5.75" fill="#f5f8fa"/><rect class="lb" style="--i:3" x="62.25" y="45" width="11.5" height="31" rx="5.75" fill="#f5f8fa"/><rect class="lb" style="--i:4" x="78.25" y="33" width="11.5" height="29" rx="5.75" fill="#f5f8fa"/><rect class="lb" style="--i:5" x="94.25" y="21" width="11.5" height="29" rx="5.75" fill="#f5f8fa"/><circle class="lo" cx="94" cy="86.5" r="11" fill="none" stroke="#45d6a6" stroke-width="11"/></svg>
       <div>
         <h1>Mo Stocks</h1>
         <p>محلل أداء الأسهم والذهب</p>
@@ -7257,7 +7262,12 @@ function route(){
   if(v==='scanner'){renderForeign().catch(()=>{});renderOppLog();oppFollow().catch(()=>{});}
   if(v==='about')renderAbout();
 }
+/* the logo grows in when the program opens, then its bars wave now and then, or under the pointer */
+function setupLogo(){const l=$('.brand .logo');if(!l)return;
+  const play=k=>{if(document.hidden)return;l.classList.remove('in','wave');void l.getBoundingClientRect();l.classList.add(k);};
+  play('in');l.addEventListener('pointerenter',()=>play('wave'));setInterval(()=>play('wave'),10000);}
 (async function boot(){
+  setupLogo();
   await loadPrefs();
   applyTheme();applyEdu();applyFont();
   S.tf=P.ana.tf==='W'?'W':'D';

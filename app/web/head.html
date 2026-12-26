@@ -376,6 +376,11 @@ html.edu-on .edu{display:block}
 .paste{padding:16px;display:flex;flex-direction:column;gap:10px}
 .paste textarea{width:100%;min-height:150px;font-family:var(--f-num);font-size:12.5px;direction:ltr;text-align:left;background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}
 .drop-hint{position:fixed;inset:0;background:var(--buy-soft);border:3px dashed var(--accent);display:flex;align-items:center;justify-content:center;font-family:var(--f-display);font-size:24px;color:var(--accent);z-index:20;pointer-events:none}
+.logo .lb{transform-box:fill-box;transform-origin:50% 100%}.logo .lo{transform-box:fill-box;transform-origin:50% 50%}
+@media (prefers-reduced-motion:no-preference){.logo.in .lb{animation:lgIn .55s cubic-bezier(.3,1.5,.5,1) calc(var(--i)*90ms) backwards}.logo.in .lo{animation:lgRing .5s cubic-bezier(.3,1.7,.5,1) .6s backwards}
+.logo.wave .lb{animation:lgWave .7s ease-in-out calc(var(--i)*90ms)}.logo.wave .lo{animation:lgPop .6s ease-in-out .5s}}
+@keyframes lgIn{from{transform:scaleY(0)}}@keyframes lgRing{from{transform:scale(0)}}
+@keyframes lgWave{40%{transform:scaleY(.5)}75%{transform:scaleY(1.1)}}@keyframes lgPop{40%{transform:scale(.7)}75%{transform:scale(1.18)}}
 @media (prefers-reduced-motion:no-preference){.btn,.seg button,.chip span,.nav a{transition:background .15s,border-color .15s,color .15s}}
 @media (max-width:520px){.metric .v{font-size:16px}.brand .logo{width:40px;height:40px}}
 .tv-acct{display:flex;align-items:center;gap:8px;margin:10px 0 4px;font-weight:600}

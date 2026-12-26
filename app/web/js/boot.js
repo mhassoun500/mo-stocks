@@ -13,7 +13,12 @@ function route(){
   if(v==='scanner'){renderForeign().catch(()=>{});renderOppLog();oppFollow().catch(()=>{});}
   if(v==='about')renderAbout();
 }
+/* the logo grows in when the program opens, then its bars wave now and then, or under the pointer */
+function setupLogo(){const l=$('.brand .logo');if(!l)return;
+  const play=k=>{if(document.hidden)return;l.classList.remove('in','wave');void l.getBoundingClientRect();l.classList.add(k);};
+  play('in');l.addEventListener('pointerenter',()=>play('wave'));setInterval(()=>play('wave'),10000);}
 (async function boot(){
+  setupLogo();
   await loadPrefs();
   applyTheme();applyEdu();applyFont();
   S.tf=P.ana.tf==='W'?'W':'D';
