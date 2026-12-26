@@ -13,10 +13,10 @@ function route(){
   if(v==='scanner'){renderForeign().catch(()=>{});renderOppLog();oppFollow().catch(()=>{});}
   if(v==='about')renderAbout();
 }
-/* the logo grows in when the program opens, then its bars wave now and then, or under the pointer */
-function setupLogo(){const l=$('.brand .logo');if(!l)return;
-  const play=k=>{if(document.hidden)return;l.classList.remove('in','wave');void l.getBoundingClientRect();l.classList.add(k);};
-  play('in');l.addEventListener('pointerenter',()=>play('wave'));setInterval(()=>play('wave'),10000);}
+/* the logo's bars start as six dots and stretch into the letter: when the program opens, then now and then, or under the pointer */
+function setupLogo(){const l=$('.brand .logo');if(!l)return;let busy=0;
+  const play=(k,ms)=>{if(document.hidden||Date.now()<busy)return;busy=Date.now()+ms;l.classList.remove('in','again');void l.getBoundingClientRect();l.classList.add(k);};
+  play('in',2000);l.addEventListener('pointerenter',()=>play('again',2500));setInterval(()=>play('again',2500),20000);}
 (async function boot(){
   setupLogo();
   await loadPrefs();
