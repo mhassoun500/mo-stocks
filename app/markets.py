@@ -280,6 +280,59 @@ FUND_COLS = ["close", "price_earnings_ttm", "price_book_fq", "earnings_per_share
 EXTRA_COLS = ["industry", "altman_z_score_ttm", "current_ratio_fq", "debt_to_equity_fq", "net_debt_to_ebitda_fq", "interst_cover_ttm",
               "cash_f_operating_activities_ttm", "free_cash_flow_ttm", "total_debt_fq", "dividend_ex_date_recent", "dividend_payment_date_recent",
               "dividend_amount_recent", "dividend_ex_date_upcoming", "dividend_payment_date_upcoming", "dividend_amount_upcoming"]
+# the yearly accounts behind the improvement score (2.27); the last release of results
+YEAR_COLS = ["fiscal_period_fy_h"] + [k + "_fy_h" for k in ("net_income", "total_revenue", "total_assets", "gross_profit", "free_cash_flow",
+                                                            "total_debt", "earnings_per_share_diluted")]
+EXTRA_COLS += ["earnings_release_date", "earnings_release_trading_date_fq", "earnings_release_next_date"] + YEAR_COLS
+IMPROVE = ("profit", "cash", "roa", "quality", "debt", "margin", "turnover", "shares")
+
+
+def improvement(f, this_year=None):
+    """Eight yes-or-no checks of the last yearly accounts against the year before (after Piotroski's idea, with the figures
+    that TradingView publishes for past years): {s, of, y, p: {check: 1/0}}, or None for banks, old accounts, or fewer than six.
+    Tested on ten years (tools/verdict/6_improvement.py): the difference in return was within chance, so it orders nothing."""
+    years = f.get("fiscal_period_fy_h") or []
+    if f.get("sector") == "Finance" or len(years) < 2 or not years[0] or int(years[0]) < (this_year or time.gmtime().tm_year) - 2:
+        return None
+
+    def two(k):
+        h = f.get(k + "_fy_h") or []
+        return (h[0], h[1]) if len(h) > 1 and h[0] is not None and h[1] is not None else None
+    ni, rev, ta, gp, fc, td, eps = (two(k[:-5]) for k in YEAR_COLS[1:])
+    ta = ta if ta and min(ta) > 0 else None
+    rev = rev if rev and min(rev) > 0 else None
+    p = {}
+    if ni:
+        p["profit"] = ni[0] > 0
+    if fc:
+        p["cash"] = fc[0] > 0
+    if ni and ta:
+        p["roa"] = ni[0] / ta[0] > ni[1] / ta[1]
+    if ni and fc:
+        p["quality"] = fc[0] > ni[0]
+    if td and ta:
+        p["debt"] = td[0] == 0 or td[0] / ta[0] < td[1] / ta[1]
+    if gp and rev:
+        p["margin"] = gp[0] / rev[0] > gp[1] / rev[1]
+    if rev and ta:
+        p["turnover"] = rev[0] / ta[0] > rev[1] / ta[1]
+    if ni and eps and all(ni) and all(eps):
+        p["shares"] = 0 < ni[0] / eps[0] <= 1.02 * ni[1] / eps[1]
+    if len(p) < 6:
+        return None
+    return {"s": sum(p.values()), "of": len(p), "y": int(years[0]), "p": {k: int(p[k]) for k in IMPROVE if k in p}}
+
+
+def _slim(f):
+    """The yearly lists are long; only the score made from them is kept."""
+    imp = improvement(f)
+    for k in YEAR_COLS:
+        f.pop(k, None)
+    if imp:
+        f["imp"] = imp
+    return f
+
+
 US_PRIMARY = ("NASDAQ", "NYSE", "AMEX", "NYSE ARCA", "CBOE")
 
 
@@ -780,7 +833,7 @@ def scan_fundamentals(ex, size=None):
     market = TV_MARKET_OF.get(ex)
     if not market:
         return {"ok": False, "error": "unsupported"}
-    key = "scanf2|%s|%s" % (ex, size or "all")
+    key = "scanf3|%s|%s" % (ex, size or "all")
     hit, _ = cache_get(key, max_age=12 * 3600)
     if hit:
         return hit
@@ -797,7 +850,7 @@ def scan_fundamentals(ex, size=None):
     for row in d.get("data") or []:
         v = (row.get("d") or []) + [None] * len(cols)
         if v[0]:
-            f[str(v[0])] = {c: v[i + 1] for i, c in enumerate(FUND_COLS + EXTRA_COLS) if v[i + 1] is not None}
+            f[str(v[0])] = _slim({c: v[i + 1] for i, c in enumerate(FUND_COLS + EXTRA_COLS) if v[i + 1] is not None})
     if not f:
         return {"ok": False, "error": "تعذّر جلب الأرقام المالية لحساب السعر العادل."}
     out = {"ok": True, "ex": ex, "f": f, "med": medians_by_sector(f.values()), "at": time.time(), "source": "TradingView",
@@ -815,7 +868,7 @@ def company_extra(ex, codes, scan=None):
         return {"ok": False, "error": "unsupported"}
     out, need = {}, []
     for c in codes:
-        hit, _ = cache_get("extra|%s|%s" % (ex, c), max_age=12 * 3600)
+        hit, _ = cache_get("extra2|%s|%s" % (ex, c), max_age=12 * 3600)
         if hit is None:
             need.append(c)
         elif hit:
@@ -832,9 +885,9 @@ def company_extra(ex, codes, scan=None):
         for row in d.get("data") or []:
             v = (row.get("d") or []) + [None] * len(cols)
             if v[0]:
-                got[str(v[0])] = {c: v[i] for i, c in enumerate(cols) if i and v[i] is not None}
+                got[str(v[0])] = _slim({c: v[i] for i, c in enumerate(cols) if i and v[i] is not None})
         for c in need:
-            cache_put("extra|%s|%s" % (ex, c), got.get(c, {}))
+            cache_put("extra2|%s|%s" % (ex, c), got.get(c, {}))
             if c in got:
                 out[c] = got[c]
     return {"ok": True, "f": out, "source": "TradingView",

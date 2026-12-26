@@ -26,7 +26,7 @@ function oppPick(rows,n,ex){
   const sc=r=>typeof oppScore==='function'?oppScore(r,ex):(r.q||0);
   const newest=Math.max(0,...(rows||[]).map(r=>r&&r.t||0));
   return(rows||[]).filter(r=>r&&r.stance==='buy'&&!(r.t&&newest-r.t>7*DAY)).sort((a,b)=>sc(b)-sc(a)||(b.conf||0)-(a.conf||0)).slice(0,n||OPP_KEEP)
-    .map(r=>({symbol:r.symbol,code:r.code,name:r.name,nameEn:r.nameEn,price:r.price,conf:r.conf,q:r.q,rs:r.rs==null?null:r.rs,t:r.t||null,auto:r.auto||'',fairDisc:r.fairDisc==null?null:r.fairDisc}));
+    .map(r=>({symbol:r.symbol,code:r.code,name:r.name,nameEn:r.nameEn,price:r.price,conf:r.conf,q:r.q,rs:r.rs==null?null:r.rs,dv:r.dv||null,t:r.t||null,auto:r.auto||'',fairDisc:r.fairDisc==null?null:r.fairDisc}));
 }
 /* a scan that reached fewer than half of the companies is a refusal by the data source, not a result: the old result stays */
 function oppUsable(reached,total){return total>0&&reached>=Math.ceil(total*0.5);}
@@ -47,7 +47,7 @@ async function oppScanMarket(m){
         if(!j.ok){if(!j.notFound)lost.push(it);else reached++;}
         else{reached++;if(j.rows.length>=60){const D=rowsToData(j.rows),I=computeInd(D);
           const A=analyzeCore(D,I,{span:Math.min(250,D.length),sens:5,zoneCount:6,stopMult:P.ana.stopMult});
-          if(A)rows.push({symbol:it.symbol,code:it.symbol.replace(/\.(SR|CA)$/,''),name:it.short||it.name,nameEn:it.nameEn||it.name,price:A.close,stance:A.stance,conf:A.dirStrength,...(x=>({q:x.q,m12:x.m12}))(scanExtras(D,I,A)),t:D[D.length-1].t,auto:it.shariaAuto||''});}}}
+          if(A)rows.push({symbol:it.symbol,code:it.symbol.replace(/\.(SR|CA)$/,''),name:it.short||it.name,nameEn:it.nameEn||it.name,price:A.close,stance:A.stance,conf:A.dirStrength,...(x=>({q:x.q,m12:x.m12,dv:x.dv}))(scanExtras(D,I,A)),t:D[D.length-1].t,auto:it.shariaAuto||''});}}}
       catch(e){lost.push(it);}
       OPP.done=Math.min(items.length,reached+lost.length);if(OPP.done%20===0)oppMeta();}};
     await Promise.all([worker(),worker(),worker()]);};
@@ -93,7 +93,7 @@ async function oppTick(){if(P.opp&&P.opp.on)await oppRun(false);}
 
 /* ---- home card: every market with its own last-scan time ---- */
 function oppRowHTML(r,ex){const sh=oppSharia(r,ex);
-  return '<li><span class="kind s" title="'+esc(_t('درجة الجودة'))+'">'+NUM(r.q||0)+'</span><span><a href="#" data-open="'+esc(ex)+':'+esc(r.code)+'"><b>'+esc(EN?(r.nameEn||r.name):r.name)+'</b></a> <span class="small muted num">'+esc(r.code)+'</span> '+mkBadge(ex)+' '+(sh?shariaTagHTML(sh):'')+safeBadge(r.safeN,r.safe)
+  return '<li><span class="kind s" title="'+esc(_t('درجة الجودة'))+'">'+NUM(r.q||0)+'</span><span><a href="#" data-open="'+esc(ex)+':'+esc(r.code)+'"><b>'+esc(EN?(r.nameEn||r.name):r.name)+'</b></a> <span class="small muted num">'+esc(r.code)+'</span> '+mkBadge(ex)+' '+(sh?shariaTagHTML(sh):'')+safeBadge(r.safeN,r.safe)+(typeof liqBadge==='function'?liqBadge(r):'')
     +' <span class="small muted">'+NUM(fp(r.price))+' · '+esc(_t('قوة الإشارة'))+' '+NUM((r.conf||0)+'/100')+(r.rs!=null?' · '+esc(_t('قوة السهم'))+' '+NUM(r.rs):'')+(r.fairDisc!=null?' · '+esc(_t('السعر العادل'))+' '+NUM((r.fairDisc>=0?'+':'')+r.fairDisc.toFixed(0)+'%'):'')+'</span></span></li>';}
 async function renderHomeOpp(){
   const box=$('#homeOpp');if(!box)return;const parts=[];

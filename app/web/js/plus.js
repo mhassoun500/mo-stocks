@@ -47,7 +47,7 @@ const MULTI_EXTRA=['foP','foCh'];
 function multiRow(it,r){
   const A=r.A,D=r.Dc||r.D,x=typeof scanExtras==='function'?scanExtras(r.D,computeInd(r.D),A):{},f=r.extra||null,p=typeof purifyInfo==='function'?purifyInfo(it.code,it.ex):null,fo=foOf(it.ex,it.code);
   return Object.assign({},x,{stance:A.stance,conf:r.conf,rsi:A.rsi,chgP:r.chg!=null?r.chg*100:null,distBuyP:A.buy?(A.buy.hi-A.close)/A.close*100:null,
-    fairDisc:r.fair>0?(r.fair-A.close)/r.fair*100:null,purN:p?p.val:null,vr:volRatio(D),rs:rsOf(it.ex,it.code),safeN:safeCount(f),foP:fo?fo.own:null,foCh:fo?fo.week:null});}
+    fairDisc:r.fair>0?(r.fair-A.close)/r.fair*100:null,purN:p?p.val:null,vr:volRatio(D),rs:rsOf(it.ex,it.code),safeN:safeCount(f),imp:f&&f.imp?f.imp.s:null,dvM:(v=>v?v/1e6:null)(dayValue(D)),foP:fo?fo.own:null,foCh:fo?fo.week:null});}
 function multiOk(m,row,sh){
   if(!m||!m.on||(!m.stance&&!m.sharia&&!(m.rules||[]).length))return false;
   if(m.stance&&row.stance!==m.stance)return false;
@@ -123,7 +123,9 @@ async function loadPlus(seq){
   const f=e&&e.ok&&(e.f[code]||e.f[code.replace('-','.')])||null,s=safetyChecks(f),rs=rsOf(ex,code),i=shariaInfo(S.code,ex),part=[];
   const li=(h,b)=>'<li class="plain"><b>'+esc(_t(h))+'</b><div class="small">'+b+'</div></li>',na=t=>'<span class="muted">'+esc(_t(t))+'</span>';
   part.push(li('قوة السهم مقابل سوقه',rs!=null?NUM(rs+'/100')+' · '+esc(_t(rs>=80?'من أقوى خُمس في سوقه خلال السنة':rs<=20?'من أضعف خُمس في سوقه خلال السنة':'في وسط سوقه خلال السنة'))+(ex==='SR'?'':' <span class="muted">('+esc(_t('للعرض فقط: لم يثبت أثرها في هذا السوق'))+')</span>'):na('تظهر بعد أول فحص كامل لهذا السوق.')));
+  part.push(...await insightRows(ex,code,f,li,na));if(seq!==S.loadSeq)return;
   part.push(li('السلامة المالية',!s||!s.judged?na('لا توجد أرقام كافية للحكم.'):s.warn.length?s.warn.map(x=>'⚠ '+esc(_t(x.text))+(x.val?' ('+NUM(x.val)+')':'')).join('<br>'):'<span class="kind s">'+esc(_t(s.fin?'لا خسارة في آخر 12 شهرًا':'لا تحذيرات'))+'</span> <span class="muted">'+(s.fin?esc(_t('البنوك والتأمين تُقاس بمعايير أخرى، فلا تُطبَّق عليها بقية الاختبارات.')):esc(_t('عدد الاختبارات'))+': '+NUM(s.n))+'</span>'));
+  if(S.show.avw)draw();
   if(ex==='SR'){const r=foOf(ex,code);part.push(li('ملكية الأجانب',r?NUM(r.own.toFixed(2)+'%')+' · '+esc(_t('تغير اليوم (نقطة)'))+' '+foPts(r.day)+' · '+esc(_t('آخر الأيام المقروءة'))+' '+foPts(r.week)+'<br><span class="muted">'+foSource(fo)+'</span>':na(fo&&fo.ok?'لم تتغير ملكية الأجانب في هذا السهم في الأيام المقروءة.':'لم تصل بيانات ملكية الأجانب بعد.')));}
   $('#plusBody').innerHTML='<ul class="list">'+part.join('')+'<li class="plain" id="altRow" hidden></li></ul>';
   if(i&&i.s!=='ok'){const alt=await altFor(ex,code).catch(()=>[]);if(seq!==S.loadSeq)return;const row=$('#altRow');

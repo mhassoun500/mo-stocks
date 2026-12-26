@@ -1335,3 +1335,31 @@ test('correlation: twins count as one holding, unrelated ones as two', () => {
   const it = (n, px) => ({ name: n, value: 100, px });
   assert.ok(Math.abs(PL.corrSummary([it('a', a), it('a2', a)]).bets - 1) < 0.01); assert.ok(PL.corrSummary([it('a', a), it('b', b)]).bets > 1.75);
 });
+
+/* ---------- 2.27 ---------- */
+const IN = load(['core', 'indicators', 'advanced', 'engine', 'plan', 'alerts', 'watch', 'scan', 'plus', 'insight', 'risk'],
+  ['brLevel', 'brTrend', 'sectorPlace', 'dayValue', 'liqOf', 'tradeCost', 'earnReact', 'earnMerge', 'avwapFrom', 'avwapAnchors', 'scanExtras', 'SCAN_FIELDS', 'IMP_AR']);
+test('breadth: the change is taken against a line at least five days older', () => {
+  assert.equal(IN.brTrend([['2026-12-20', 30], ['2026-12-23', 90], ['2026-12-26', 24.5]]), -5.5); assert.equal(IN.brTrend([['2026-12-25', 30], ['2026-12-26', 24.5]]), null); assert.equal(IN.brTrend(null), null);
+  assert.equal(IN.brLevel(24.5)[0], 'ضعيف'); assert.equal(IN.brLevel(75)[0], 'واسع'); assert.equal(IN.brLevel(null), null);
+  const d = { ok: true, sectors: [{ k: 'A' }, { k: 'B' }], rank: { 'BRK.B': ['B', 1, 5], X: ['B', 5, 5] } }; assert.equal(IN.sectorPlace(d, 'BRK-B').pct, 100); assert.equal(IN.sectorPlace(d, 'X').pct, 0); assert.equal(IN.sectorPlace(d, 'X').pos, 2); assert.equal(IN.sectorPlace(d, 'Z'), null); assert.equal(IN.sectorPlace(null, 'Z'), null);
+});
+test('liquidity: the usual day ignores one block trade and the unfinished day; days round up', () => {
+  const D = Array.from({ length: 30 }, () => ({ c: 10, v: 1000 })); D[20].v = 1e9; D[29].v = 5;
+  assert.equal(IN.dayValue(D), 10000); assert.equal(IN.dayValue(D.slice(0, 10)), null); assert.equal(IN.dayValue(D.map(d => ({ c: 10, v: 0 }))), null); assert.equal(IN.dayValue(null), null);
+  assert.equal(IN.liqOf(100, 10000).lvl, 'ok'); assert.equal(IN.liqOf(500, 10000).lvl, 'mid'); assert.equal(IN.liqOf(500, 10000).days, 1); const l = IN.liqOf(1200, 10000); assert.equal(l.lvl, 'low'); assert.equal(l.days, 3); assert.equal(IN.liqOf(5, null), null);
+});
+test('cost of a trade: both ways, and what it takes from the hoped-for gain', () => {
+  const c = IN.tradeCost(100, 102, 0.15, 0.05); assert.ok(Math.abs(c.pct - 0.4) < 1e-9); assert.ok(Math.abs(c.eats - 20) < 1e-6); assert.equal(IN.tradeCost(100, 90, 0.15, 0.05).eats, null); assert.equal(IN.tradeCost(0, 1, 1, 1), null);
+});
+test('results: a release after the close moves the next session; a date outside the prices says nothing', () => {
+  const D0 = Date.UTC(2026, 0, 1), DAY = 864e5, D = Array.from({ length: 60 }, (_, i) => ({ t: D0 + i * DAY, o: 100, h: 101, l: 99, c: i < 30 ? 100 + (i % 2) : i === 30 ? 110 : 121, v: 10 }));
+  const inDay = IN.earnReact(D, D0 + 30 * DAY + 8 * 36e5, 'SR'), late = IN.earnReact(D, D0 + 29 * DAY + 13 * 36e5, 'SR');
+  assert.equal(inDay.i, 30); assert.equal(late.i, 30); assert.equal(inDay.d0.toFixed(2), ((110 / 101 - 1) * 100).toFixed(2)); assert.equal(inDay.d5.toFixed(2), ((121 / 101 - 1) * 100).toFixed(2)); assert.ok(inDay.usual > 0.9 && inDay.usual < 1.1);
+  assert.equal(IN.earnReact(D, D0 + 55 * DAY + 8 * 36e5, 'SR').d5, null, 'an unfinished period is not guessed'); assert.equal(IN.earnReact(D, D0 - 90 * DAY, 'SR'), null); assert.equal(IN.earnReact(D, D0 + 300 * DAY, 'SR'), null);
+  const T = D0; let l = IN.earnMerge([], T); l = IN.earnMerge(l, T + 3 * DAY); assert.equal(l.length, 1, 'the same release with a corrected time'); l = IN.earnMerge(l, T + 91 * DAY); assert.equal(J2(l).join(), [T + 91 * DAY, T].join()); assert.equal(IN.earnMerge(l, 0).length, 2);
+});
+test('buyers\' average: weighted by volume from its day, nothing before it; the low must be ten sessions old', () => {
+  const D = [[10, 1], [20, 1], [30, 3]].map(([p, v]) => ({ h: p, l: p, c: p, v })), a = IN.avwapFrom(D, 1); assert.equal(a[0], null); assert.equal(a[1], 20); assert.equal(a[2], 27.5); assert.equal(IN.avwapFrom(D, null)[2], null);
+  const E = Array.from({ length: 80 }, (_, i) => ({ t: i * 864e5, h: 50, l: i === 40 ? 5 : i === 75 ? 1 : 40, c: 45, v: 1 })); assert.equal(IN.avwapAnchors(E, 0, 'SR').low, 40);
+});

@@ -353,3 +353,28 @@ def test_the_additions_of_2_25(page_for, lang, width):
     if lang == "en":
         assert not page.evaluate("[...document.querySelectorAll('#dvCard,#rbBox,#crBox')].some(e=>/[\\u0621-\\u064a]{3}/.test(e.innerText.replace('ر.س','')))"), "all in English"
     assert page.errors == []
+
+
+@pytest.mark.parametrize("lang", LANGS)
+@pytest.mark.parametrize("width", [1400, 420])
+def test_the_additions_of_2_27(page_for, lang, width):
+    """Breadth and sectors, improvement of the accounts, liquidity and costs, results, the buyers' average."""
+    page = page_for(lang)
+    page.set_viewport_size({"width": width, "height": 900})
+    wide = lambda: page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.goto(page.base + "#home")
+    page.wait_for_function("document.querySelectorAll('#brBox .rk-row').length==6")
+    page.evaluate("document.querySelectorAll('#brBox details').forEach(d=>d.open=true)")
+    assert page.locator("#brBox tbody tr").count() == 6 and "-5.5" in page.inner_text("#brBox [data-br='SR']") and wide(), "breadth"
+    open_stock(page, "SR", "2222")
+    page.wait_for_function("document.querySelectorAll('#plusBody li').length>=8")
+    card = page.inner_text("#plusBody")
+    assert "5 / 8" in card and "2 / 5" in card and "2025" in card, card
+    out = page.inner_text("#calcOut")
+    assert "0.40%" in out and ("Cost of buying" in out if lang == "en" else "كلفة الشراء" in out), out
+    page.evaluate("(()=>{const i=document.querySelector('[data-show=avw]');i.checked=true;i.dispatchEvent(new Event('change',{bubbles:true}))})()")
+    page.wait_for_timeout(300)
+    assert wide(), "analysis"
+    if lang == "en":
+        assert not page.evaluate("[...document.querySelectorAll('#plusBody,#brPanel')].some(e=>/[\\u0621-\\u064a]{3}/.test(e.textContent))"), "all in English"
+    assert page.errors == []

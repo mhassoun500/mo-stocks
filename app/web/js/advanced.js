@@ -131,7 +131,7 @@ function renderAdvSummary(){
 /* ---------- drawing (called from draw() inside the price pane) ---------- */
 function drawAdvanced(ctx,L,C,labels){
   const D=S.data,sh=S.show,{st,end,X,Y,padL,padR,W,pTop,bw}=L;
-  const anyOn=['cloud','ema3','super','buyz','yfib','smc','zz','ichi','nw'].some(k=>sh[k]);if(!anyOn||S.isFund)return;
+  const anyOn=['cloud','ema3','super','buyz','yfib','smc','zz','ichi','nw','avw'].some(k=>sh[k]);if(!anyOn||S.isFund)return;
   const r=advCompute(D);
   const line=(arr,col,w,dash)=>{ctx.strokeStyle=col;ctx.lineWidth=w||1.3;if(dash)ctx.setLineDash(dash);ctx.beginPath();let on=false;
     for(let i=st;i<end;i++){const v=arr[i];if(v==null){on=false;continue;}const x=X(i),y=Y(v);if(!on){ctx.moveTo(x,y);on=true;}else ctx.lineTo(x,y);}ctx.stroke();ctx.setLineDash([]);};
@@ -140,6 +140,7 @@ function drawAdvanced(ctx,L,C,labels){
     for(let i=Math.max(st,1);i<end;i++){const a0=a[i-1],b0=b[i-1],a1=a[i],b1=b[i];if(a0==null||b0==null||a1==null||b1==null)continue;
       ctx.fillStyle=a1>=b1?colUp:colDn;ctx.beginPath();ctx.moveTo(X(i-1),Y(a0));ctx.lineTo(X(i),Y(a1));ctx.lineTo(X(i),Y(b1));ctx.lineTo(X(i-1),Y(b0));ctx.closePath();ctx.fill();}
     ctx.globalAlpha=1;};
+  if(sh.avw&&S.tf==='D')for(const x of avwapLines(D)){line(x.a,x.col,1.7);const v=x.a[end-1];if(v!=null)labels.push({y:Y(v),txt:_t(x.ar)+'  '+fp(v),short:fp(v),col:x.col,strong:false});}
   if(sh.ichi){const I=r.ichi;band(I.sa,I.sb,C.buy,C.sell,0.12);line(I.ten,'#2f7fd8',1);line(I.kij,'#b0442c',1);}
   if(sh.nw){line(r.nw.up,C.sell,1.1,[5,3]);line(r.nw.lo,C.buy,1.1,[5,3]);line(r.nw.mid,C.muted,0.8,[2,3]);}
   if(sh.cloud){band(r.cf,r.cs,C.buy,C.sell,0.18);line(r.cf,C.buy,1);line(r.cs,C.sell,1);}

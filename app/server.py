@@ -160,6 +160,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(scan_fundamentals(q.get("ex", "SR"), None if size == "all" else size))
             if p == "/api/extra":
                 return self._json(company_extra(q.get("ex", "SR"), q.get("codes", "").split(",")))
+            if p == "/api/breadth":
+                import breadth
+                return self._json(breadth.breadth(q.get("ex", "SR")))
             if p == "/api/foreign":
                 import foreign
                 return self._json(foreign.ownership())

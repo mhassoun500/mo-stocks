@@ -37,7 +37,7 @@ HIST = {"1120": fixture("1120")["rows"], "COMI": fixture("COMI")["rows"], "AAPL"
 FUND = {"1120": fixture("4014_fund"), "COMI": fixture("COMI_fund"), "AAPL": fixture("AAPL_fund")}
 
 
-EXTRA = {"2222": {"sector": "Energy Minerals", "net_income_ttm": 5, "cash_f_operating_activities_ttm": -3, "altman_z_score_ttm": 1.2, "current_ratio_fq": 0.7},
+EXTRA = {"2222": {"sector": "Energy Minerals", "imp": {"s": 5, "of": 8, "y": 2025, "p": {"profit": 1, "cash": 1, "roa": 1, "quality": 1, "debt": 1, "margin": 0, "turnover": 0, "shares": 0}}, "net_income_ttm": 5, "cash_f_operating_activities_ttm": -3, "altman_z_score_ttm": 1.2, "current_ratio_fq": 0.7},
          "1120": {"sector": "Finance", "net_income_ttm": 9}}
 
 
@@ -50,6 +50,11 @@ def route_api(route):
     p = u.path
     if p == "/api/extra":   # invented figures
         return route.fulfill(json={"ok": True, "f": {k: v for k, v in EXTRA.items() if k in (q.get("codes") or "").split(",")}})
+    if p == "/api/breadth":
+        return route.fulfill(json={"ok": True, "ex": q.get("ex"), "n": 200, "a50": 24.5 if q.get("ex") == "SR" else 72.0, "a200": 40.0, "up": 90, "down": 80, "hi": 3, "lo": 9,
+                                   "hist": [["2026-12-15", 30.0, 41.0, 1, 2], ["2026-12-22", 24.5, 40.0, 90, 80]],
+                                   "sectors": [{"k": "Finance", "ar": "المالية والبنوك", "n": 9, "r3": 1.5, "r6": 4.0}, {"k": "Energy Minerals", "ar": "الطاقة", "n": 5, "r3": None, "r6": -4.0}],
+                                   "rank": {"2222": ["Energy Minerals", 2, 5]}})
     if p == "/api/foreign":
         return route.fulfill(json={"ok": True, "date": "2026-12-21", "days": 2, "url": "https://n.example/fo", "source": "أرقام",
                                    "rows": {"1120": {"n": "الراجحي", "own": 12.5, "day": 0.2, "week": 0.6}, "2222": {"n": "أرامكو", "own": 1.5, "day": -0.1, "week": -0.3}}})

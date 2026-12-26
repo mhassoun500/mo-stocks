@@ -220,7 +220,7 @@ function renderScan(){
   $$('#scanTable th button').forEach(b=>{if(b.dataset.sort===k)b.dataset.dir=dir;else delete b.dataset.dir;});
   $('#scanBody').innerHTML=rows.length?rows.slice(0,2000).map(r=>{const shr=rowSharia(r),pur=purifyInfo(r.code,SC.ex);
     const e33=SC.ex==='CA'&&(egSharia(r.code)||{}).egx33,spus=SC.ex==='US'&&shr&&shr.spus;
-    return '<tr class="clickable" data-sym="'+esc(r.symbol)+'"><td class="nm"><b>'+esc(r.name)+'</b> <span class="num small muted">'+esc(/^\d+$/.test(r.code)||SC.ex==='US'?r.code:'')+'</span>'+(r.segment&&r.segment!=='main'?'<span class="tag seg-'+r.segment+'">'+SEG_AR[r.segment]+'</span>':'')+safeBadge(r.safeN,r.safe)+'</td>'+
+    return '<tr class="clickable" data-sym="'+esc(r.symbol)+'"><td class="nm"><b>'+esc(r.name)+'</b> <span class="num small muted">'+esc(/^\d+$/.test(r.code)||SC.ex==='US'?r.code:'')+'</span>'+(r.segment&&r.segment!=='main'?'<span class="tag seg-'+r.segment+'">'+SEG_AR[r.segment]+'</span>':'')+safeBadge(r.safeN,r.safe)+liqBadge(r)+'</td>'+
       '<td class="sh">'+(shr?shariaTagHTML(shr):'<span class="muted small">—</span>')+(e33?'<span class="tag v" title="ضمن مكونات مؤشر الشريعة EGX33">EGX33</span>':'')+(spus?'<span class="tag v" title="ضمن مؤشر S&P 500 الشرعي">S&P</span>':'')+'</td>'+
       '<td class="pur">'+(pur?'<span class="tag sh-tag v" tabindex="0">'+purifyValHTML(pur)+'<span class="sh-pop" hidden>'+purifyPopHTML(pur.all)+'</span></span>':'<span class="muted small" title="'+esc(_t('غير متوفرة'))+'">—</span>')+'</td>'+
       '<td>'+NUM(fp(r.price))+'</td><td>'+chgSpan(r.chg)+'</td><td><span class="kind '+stanceKind(r.stance)+'">'+STANCE_AR[r.stance]+'</span></td><td>'+(r.conf!=null?NUM(r.conf):'—')+'</td>'+

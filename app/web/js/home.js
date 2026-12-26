@@ -98,7 +98,7 @@ async function renderHome(){
         +'<span class="s">'+esc(_t(st.open?'تغلق بعد':'تفتح بعد'))+' '+durText(st.mins)+(st.early?' · '+esc(_t('إغلاق مبكر اليوم')):'')+'</span><span class="s" data-idx="'+ex+'"></span></div>';}).join('');
     for(const ex of Object.keys(SESSIONS))api('/api/index',{ex,range:'1mo'}).then(j=>{const el=$('[data-idx="'+ex+'"]');if(!el||!j||!j.ok||!j.rows||j.rows.length<2)return;
       const r=j.rows,ch=r[r.length-1][4]/r[r.length-2][4]-1;el.innerHTML=esc(_t(j.label||''))+' '+chgSpan(ch);}).catch(()=>{});
-    renderIndices();
+    renderIndices();renderBreadth();
     /* portfolio */
     if(!J.loaded)await loadJournal();
     const s=weekSummary(J.all),curs=Object.keys(s.cur);

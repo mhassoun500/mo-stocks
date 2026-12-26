@@ -41,6 +41,11 @@
       <p class="small muted" id="homeIdxNote" hidden>بعض المؤشرات متاحة من TradingView فقط. اختر TradingView مصدرًا للأسعار في الإعدادات لتظهر.</p>
       <p class="small muted">حسب ساعات التداول المعتادة. العطلات الأمريكية محسوبة مسبقًا، والأعياد وغيرها تُكتشف بعد نحو 45 دقيقة من موعد الافتتاح إذا لم يحدث تداول. التغير من آخر جلستين للمؤشر.</p>
     </section>
+    <section class="card panel local-only" id="brPanel">
+      <div class="panel-head"><h2>حالة السوق واتساعه</h2></div>
+      <div class="br-grid" id="brBox"><div data-br="SR"></div><div data-br="CA"></div><div data-br="US"></div></div>
+      <p class="small muted">نسبة الشركات التي سعرها فوق متوسطها، وفي أمريكا أكبر 500 شركة. للمعلومة فقط: في اختبارنا على أربع سنوات لم تحدد هذه النسبة اتجاه السوق في الأسابيع التالية.</p>
+    </section>
     <section class="grid-2 even">
       <div class="card panel"><div class="panel-head"><h2>المحفظة</h2></div><div class="metrics" id="homePort"></div>
         <p class="small muted">بآخر سعر معروف لكل صفقة، وكل عملة على حدة.</p></div>
@@ -161,6 +166,7 @@
               <label><input type="checkbox" data-show="ichi"><span>سحابة إيشيموكو</span></label>
               <label><input type="checkbox" data-show="zz"><span>زيج زاج (قمم وقيعان مع نسب الحركة)</span></label>
               <label><input type="checkbox" data-show="nw"><span>غلاف ناداريا-واتسون</span></label>
+              <label><input type="checkbox" data-show="avw"><span>متوسط سعر المشترين منذ القاع ومنذ النتائج (الإطار اليومي)</span></label>
               <div class="dd-actions"><button class="btn xs ghost" type="button" data-adv="all">تشغيل الأساسية</button><button class="btn xs ghost" type="button" data-adv="none">إخفاء الكل</button></div>
               <p class="muted small adv-note">أدوات مستوحاة من مؤشر «HoBs All in One»، مبنية داخل البرنامج بحسابات قياسية لا تعيد الرسم.</p>
             </div>
@@ -366,6 +372,7 @@
       <div class="card panel" id="plusCard" hidden>
         <div class="panel-head"><h2>قوة السهم وسلامته</h2></div>
         <div id="plusBody"></div>
+        <p class="edu">تحسن الأساسيات ثماني مقارنات بين آخر سنة مالية والتي قبلها. متوسط سعر المشترين هو متوسط السعر المرجح بحجم التداول منذ يوم معين. هذه القراءات للمعلومة ولا تغيّر الحكم: لم يثبت في اختبارنا أن درجة الأساسيات ترفع العائد.</p>
         <p class="edu">قوة السهم ترتيبه بين شركات سوقه في التغير السنوي دون آخر شهر. تحذيرات السلامة قراءة للأرقام المنشورة، ولا تعني أن الشركة ستتعثر.</p>
       </div>
       <div class="card panel nine-card" id="nineCard" hidden>

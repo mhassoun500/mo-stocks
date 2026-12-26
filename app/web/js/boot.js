@@ -27,7 +27,7 @@ function setupLogo(){const l=$('.brand .logo');if(!l)return;let busy=0;
   updateLinks();renderRecent();renderRangeSeg();
   setupShariaPop();setupCompanyFile();
   {const top=$('header.top');const onScroll=()=>top.classList.toggle('stuck',window.scrollY>4);window.addEventListener('scroll',onScroll,{passive:true});onScroll();}
-  if(LOCAL){setInterval(()=>{api('/api/ping').catch(()=>{});},20000);setInterval(liveTick,120000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)liveTick();});setTimeout(()=>checkUpdate(false),6000);}
+  if(LOCAL){setInterval(()=>{if(!document.hidden&&!$('#view-home').hidden)renderBreadth();},20*60000);setInterval(()=>{api('/api/ping').catch(()=>{});},20000);setInterval(liveTick,120000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)liveTick();});setTimeout(()=>checkUpdate(false),6000);}
   /* the first data on screen: the last stock opened, else the last file, else the sample */
   await (async()=>{
     const rec=LOCAL?await getRecent():[];

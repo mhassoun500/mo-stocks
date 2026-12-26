@@ -1,6 +1,6 @@
 /* ================= analysis view: state, loading, rendering ================= */
 const S={ex:'SR',code:'',name:'',source:'sample',fileName:'',meta:null,daily:null,hourly:null,data:[],ind:null,A:null,bt:null,
-  tf:'D',range:{D:250,W:104,H:150},show:{zones:true,ma:true,bb:false,trend:true,pat:true,sig:true,vol:true,vp:false,gaps:true,events:true,cmp:false,fib:false,fair:true,cloud:false,ema3:false,super:false,buyz:false,yfib:false,smc:false,zz:false,ichi:false,nw:false},
+  tf:'D',range:{D:250,W:104,H:150},show:{zones:true,ma:true,bb:false,trend:true,pat:true,sig:true,vol:true,vp:false,gaps:true,events:true,cmp:false,fib:false,fair:true,cloud:false,ema3:false,super:false,buyz:false,yfib:false,smc:false,zz:false,ichi:false,nw:false,avw:false},
   pane:'rsi',sens:5,zoneCount:6,profile:null,cmp:null,cmpRaw:null,cmpLabel:'',drawings:[],confText:'',calcAuto:true,loadSeq:0};
 const RANGE_PRESETS={D:[['شهر',21],['٣ أشهر',63],['٦ أشهر',126],['سنة',250],['الكل',0]],W:[['٣ أشهر',13],['٦ أشهر',26],['سنة',52],['سنتان',104],['الكل',0]],H:[['أسبوع',35],['أسبوعان',70],['شهر',150],['الكل',0]]};
 
@@ -300,7 +300,7 @@ function calcCompute(){
   out.innerHTML='<div><span>عدد الأسهم</span><b>'+fmtMoney.format(qty)+'</b></div><div><span>قيمة الصفقة</span><b>'+fmtMoney.format(cost)+'</b></div>'+
     '<div><span>نسبة من رأس المال</span><b>'+(cost/cap*100).toFixed(1)+'%</b></div><div><span>الخسارة عند الوقف</span><b style="color:var(--sell)">'+fmtMoney.format(loss)+'</b></div>'+
     '<div><span>الربح عند الهدف</span><b style="color:var(--buy)">'+fmtMoney.format(profit)+'</b></div><div><span>العائد إلى المخاطرة</span><b>1 : '+(R>0?R.toFixed(2):'—')+'</b></div>'+
-    (capped?'<div style="grid-column:1/-1"><span>الكمية محدودة برأس المال المتاح وليس بنسبة المخاطرة.</span></div>':'')+rkCalcHTML(loss);
+    (capped?'<div style="grid-column:1/-1"><span>الكمية محدودة برأس المال المتاح وليس بنسبة المخاطرة.</span></div>':'')+calcLiqHTML(cost,entry,target,fee)+rkCalcHTML(loss);
   return{qty,entry,stop,target};
 }
 
@@ -540,7 +540,7 @@ function setupAnalysisView(){
     if(c.closest('#advDD')){P.advShow=P.advShow||{};P.advShow[c.dataset.show]=c.checked;savePrefs();updateAdvLabel();}draw();});});
   const fm=$('#advFibMode');if(fm){fm.value=(P.adv&&P.adv.fibMode)||'365';fm.addEventListener('change',()=>{P.adv=Object.assign({},P.adv||{},{fibMode:fm.value});savePrefs();draw();});}
   $('#advDD').addEventListener('click',e=>{const b=e.target.closest('[data-adv]');if(!b)return;const on=b.dataset.adv==='all';
-    $$('#advDD [data-show]').forEach(c=>{c.checked=on&&!['zz','nw','ichi'].includes(c.dataset.show);S.show[c.dataset.show]=c.checked;P.advShow=P.advShow||{};P.advShow[c.dataset.show]=c.checked;});savePrefs();updateAdvLabel();draw();});
+    $$('#advDD [data-show]').forEach(c=>{c.checked=on&&!['zz','nw','ichi','avw'].includes(c.dataset.show);S.show[c.dataset.show]=c.checked;P.advShow=P.advShow||{};P.advShow[c.dataset.show]=c.checked;});savePrefs();updateAdvLabel();draw();});
   updateAdvLabel();
   $('#pane').addEventListener('change',e=>{S.pane=e.target.value;draw();});
   $('#sens').addEventListener('change',e=>{S.sens=+e.target.value;analyzeNow(false);});
